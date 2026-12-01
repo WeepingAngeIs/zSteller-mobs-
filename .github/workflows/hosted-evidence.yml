@@ -21,6 +21,7 @@ jobs:
         with:
           gradle-version: '8.14.3'
       - name: Compile production JAR and run unit checks
+        id: build
         run: |
           mkdir -p evidence-output
           set -o pipefail
@@ -30,17 +31,20 @@ jobs:
           sha256sum build/libs/stellar-mobs-0.1.0-test.1.jar > evidence-output/JAR-SHA256.txt
           echo "STELLAR_TEST_JAR_SHA256=$(sha256sum build/libs/stellar-mobs-0.1.0-test.1.jar | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
       - name: Dedicated server behavior using packaged production JAR
+        id: standalone
         run: |
           set -o pipefail
           gradle --no-daemon runGameTestServer 2>&1 | tee evidence-output/gametest-standalone.log
           cp -a runs/gametest/logs evidence-output/gametest-standalone-logs
       - name: OPAC public API compatibility on dedicated server
+        id: opac
         run: |
           set -o pipefail
           gradle --no-daemon -PwithOpac=true runGameTestServer 2>&1 | tee evidence-output/gametest-opac.log
           rg 'STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS' evidence-output/gametest-opac.log
-          cp -a runs/gametest/logs evidence-output/gametest-opac-logs
+          cp -a runs/gametest-opac/logs evidence-output/gametest-opac-logs
       - name: Real Minecraft client screenshots
+        id: visual
         timeout-minutes: 15
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
@@ -48,6 +52,11 @@ jobs:
         run: bash ci/visual-evidence.sh
       - name: Record exact artifact and coverage
         if: always()
+        env:
+          STELLAR_OUTCOME_BUILD: ${{ steps.build.outcome }}
+          STELLAR_OUTCOME_STANDALONE: ${{ steps.standalone.outcome }}
+          STELLAR_OUTCOME_OPAC: ${{ steps.opac.outcome }}
+          STELLAR_OUTCOME_VISUAL: ${{ steps.visual.outcome }}
         run: python3 ci/evidence_manifest.py
       - uses: actions/upload-artifact@v4
         if: always()

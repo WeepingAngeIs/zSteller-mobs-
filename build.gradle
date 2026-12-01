@@ -24,7 +24,7 @@ neoForge {
             type = 'gameTestServer'
             sourceSet = sourceSets.evidence
             loadedMods = [mods.stellarmobsevidence]
-            gameDirectory = file('runs/gametest')
+            gameDirectory = file(project.hasProperty('withOpac') ? 'runs/gametest-opac' : 'runs/gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'stellarmobsevidence'
             systemProperty 'stellarmobs.test.opac.required', project.hasProperty('withOpac') ? 'true' : 'false'
             jvmArgument '-Xmx2G'
@@ -54,6 +54,7 @@ dependencies {
     evidenceRuntimeOnly files(tasks.named('jar'))
     if(project.hasProperty('withOpac')) evidenceRuntimeOnly 'maven.modrinth:gF3BGWvG:yWmXD7GW'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 tasks.withType(JavaCompile).configureEach { options.encoding='UTF-8'; options.release=21 }

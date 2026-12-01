@@ -1,23 +1,140 @@
-"""Write provenance without collecting user worlds, credentials, or dependency assets."""
-import hashlib,json,os,pathlib,zipfile,xml.etree.ElementTree as ET
-root=pathlib.Path(__file__).resolve().parents[1]
-out=root/'evidence-output';out.mkdir(exist_ok=True)
-jar=root/'build/libs/stellar-mobs-0.1.0-test.1.jar'
-record={'commit':os.environ.get('GITHUB_SHA'),'run_id':os.environ.get('GITHUB_RUN_ID'),
- 'run_url':f"https://github.com/{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ.get('GITHUB_RUN_ID')}",
- 'java':21,'minecraft':'1.21.1','neoforge':'21.1.249',
- 'scope':'Standalone synthetic dedicated-server tests; optional OPAC fixture; separate real client visual demonstration. Not full Unyielding or live/TEST verification.',
- 'headless_screenshots':False,'screenshots':[],'unit_suites':[]}
-if jar.exists():
- record['jar']={'name':jar.name,'sha256':hashlib.sha256(jar.read_bytes()).hexdigest(),'bytes':jar.stat().st_size}
- with zipfile.ZipFile(jar) as z:
-  record['production_has_evidence_harness']=any('/evidence/' in n or 'stellarmobsevidence' in n for n in z.namelist())
-  if record['production_has_evidence_harness']:raise RuntimeError('Evidence classes leaked into production JAR')
-for p in sorted((root/'build/test-results').glob('**/TEST-*.xml')):
- try:
-  t=ET.parse(p).getroot();record['unit_suites'].append({k:t.attrib.get(k) for k in ('name','tests','failures','errors','skipped')})
- except Exception:pass
-for p in sorted((out/'visual').glob('**/*.png')):
- record['screenshots'].append({'file':str(p.relative_to(out)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
-(out/'manifest.json').write_text(json.dumps(record,indent=2)+'\n')
-print(json.dumps(record,indent=2))
+"""Record observed hosted outcomes; incomplete or failed stages never imply a pass."""
+import hashlib
+import json
+import os
+import pathlib
+import re
+import sys
+import tomllib
+import xml.etree.ElementTree as ET
+import zipfile
+
+root = pathlib.Path(__file__).resolve().parents[1]
+out = root / 'evidence-output'
+out.mkdir(exist_ok=True)
+errors = []
+steps = {name: os.environ.get('STELLAR_OUTCOME_' + name.upper()) or 'not_reported'
+         for name in ('build', 'standalone', 'opac', 'visual')}
+record = {
+    'commit': os.environ.get('GITHUB_SHA'), 'run_id': os.environ.get('GITHUB_RUN_ID'),
+    'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'),
+    'run_url': f"https://github.com/{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ.get('GITHUB_RUN_ID')}",
+    'java': 21, 'minecraft': '1.21.1', 'neoforge': '21.1.249',
+    'scope': 'Standalone synthetic dedicated-server tests; exact-version OPAC fixture; separate real client visual demonstration. Not full Unyielding or live/TEST verification.',
+    'step_outcomes': steps, 'headless_screenshots': False, 'screenshots': [],
+    'unit_suites': [], 'unit_report_errors': [], 'runtime_jar_checks': {},
+    'visual': {'completion_verified': False}, 'errors': errors,
+}
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+jar = root / 'build/libs/stellar-mobs-0.1.0-test.1.jar'
+jar_hash = None
+if jar.is_file():
+    jar_hash = sha(jar)
+    record['jar'] = {'name': jar.name, 'sha256': jar_hash, 'bytes': jar.stat().st_size}
+    try:
+        with zipfile.ZipFile(jar) as archive:
+            names = archive.namelist()
+            metadata = tomllib.loads(archive.read('META-INF/neoforge.mods.toml').decode())
+            mod_ids = [entry.get('modId') for entry in metadata.get('mods', [])]
+            leaked = any('/evidence/' in name or 'stellarmobsevidence' in name for name in names)
+            leaked |= mod_ids != ['stellarmobs']
+            record['production_has_evidence_harness'] = leaked
+            if leaked:
+                errors.append('Production JAR contains evidence content or unexpected mod metadata')
+    except Exception as exc:
+        errors.append('Production JAR inspection failed: ' + type(exc).__name__)
+elif steps['build'] == 'success':
+    errors.append('Successful build step produced no expected production JAR')
+if steps['build'] == 'success' and (not jar_hash or jar_hash != os.environ.get('STELLAR_TEST_JAR_SHA256')):
+    errors.append('Production JAR does not match the workflow test JAR hash')
+
+for path in sorted((root / 'build/test-results').glob('**/TEST-*.xml')):
+    try:
+        suite = ET.parse(path).getroot()
+        if suite.tag != 'testsuite':
+            raise ValueError('Expected testsuite root')
+        counts = {key: int(suite.attrib[key]) for key in ('tests', 'failures', 'errors', 'skipped')}
+        if any(value < 0 for value in counts.values()):
+            raise ValueError('Negative result count')
+        record['unit_suites'].append({'file': str(path.relative_to(root)), 'name': suite.attrib.get('name'), **counts})
+    except Exception as exc:
+        record['unit_report_errors'].append({'file': str(path.relative_to(root)), 'error': type(exc).__name__})
+if record['unit_report_errors']:
+    errors.append('Malformed unit result files; see unit_report_errors')
+if steps['build'] == 'success' and (not record['unit_suites'] or
+        sum(s['tests'] - s['skipped'] for s in record['unit_suites']) <= 0 or
+        any(s['failures'] or s['errors'] for s in record['unit_suites'])):
+    errors.append('Successful build step has missing, empty, or failed unit evidence')
+
+for stage in ('standalone', 'opac'):
+    log = out / ('gametest-' + stage + '.log')
+    text = log.read_text(errors='replace') if log.is_file() else ''
+    verified = bool(jar_hash and re.search(r'STELLAR_GAMETEST_PRODUCTION_JAR: VERIFIED file=\S+ sha256='
+                                        + re.escape(jar_hash) + r' workflowHashMatched=true\b', text))
+    record['runtime_jar_checks'][stage] = {'verified': verified, 'log_present': log.is_file()}
+    if log.is_file():
+        record['runtime_jar_checks'][stage]['log_sha256'] = sha(log)
+    if stage == 'opac':
+        record['runtime_jar_checks'][stage]['claim_scenario_executed_pass'] = 'STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS' in text
+    if steps[stage] == 'success' and not verified:
+        errors.append(stage + ' has no matching packaged-JAR runtime verification')
+    if stage == 'opac' and steps[stage] == 'success' and 'STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS' not in text:
+        errors.append('OPAC step has no executed claim-scenario pass marker')
+
+complete = out / 'visual/visual-complete.json'
+partial = out / 'visual/manifest.json'
+visual_file = complete if complete.is_file() else partial
+if visual_file.is_file():
+    start_errors = len(errors)
+    try:
+        visual = json.loads(visual_file.read_text())
+        record['visual'].update({'reported_status': visual.get('status'), 'manifest_sha256': sha(visual_file),
+                                'manifest_file': str(visual_file.relative_to(out))})
+        expected = {'commit': record['commit'], 'githubRunId': record['run_id'],
+                    'githubRunAttempt': record['run_attempt'], 'testJarSha256': jar_hash}
+        if any(value is None or visual.get(key) != value for key, value in expected.items()):
+            errors.append('Visual manifest commit/run/attempt/JAR identity does not match this run')
+        loaded = visual.get('loadedProductionArtifact', {})
+        if loaded.get('loadedJarSha256') != jar_hash or loaded.get('matchedWorkflowJar') is not True:
+            errors.append('Visual client did not verify the same packaged production JAR')
+        captures = visual.get('captures', [])
+        record['visual']['captured_screenshots'] = len(captures)
+        declared = set()
+        for capture in captures:
+            name = capture['file']
+            rel = pathlib.PurePosixPath(name)
+            path = out / 'visual' / rel
+            if rel.is_absolute() or '..' in rel.parts or len(rel.parts) != 2 or rel.parts[0] != 'screenshots' or rel.suffix != '.png' or name in declared:
+                raise ValueError('Unsafe, duplicate, or unexpected capture path')
+            if path.is_symlink() or not path.is_file() or path.resolve().parent != out.resolve() / 'visual/screenshots':
+                raise ValueError('Capture file is missing or outside screenshot directory')
+            declared.add(name)
+            digest = sha(path)
+            if digest != capture['sha256'] or not path.read_bytes().startswith(b'\x89PNG\r\n\x1a\n'):
+                raise ValueError('Capture content does not match its declared PNG hash')
+            server = capture.get('serverScene', {}).get('productionArtifact', {})
+            if server.get('loadedJarSha256') != jar_hash or server.get('matchedWorkflowJar') is not True:
+                raise ValueError('Capture server scene does not match the tested JAR')
+            record['screenshots'].append({'file': 'visual/' + name, 'sha256': digest,
+                                          'scenario': capture.get('scenario'), 'gui_scale': capture.get('guiScaleActual')})
+        actual = {str(p.relative_to(out / 'visual')) for p in (out / 'visual').glob('**/*.png')}
+        if actual != declared:
+            errors.append('Visual directory contains missing or undeclared PNG captures')
+        record['visual']['completion_verified'] = (complete.is_file() and visual.get('status') == 'complete'
+            and visual.get('expectedScreenshots') == visual.get('capturedScreenshots') == len(captures) == 16
+            and len(errors) == start_errors)
+    except Exception as exc:
+        errors.append('Visual evidence validation failed: ' + type(exc).__name__)
+if steps['visual'] == 'success' and not record['visual']['completion_verified']:
+    errors.append('Visual step succeeded without a verified complete 16-capture manifest')
+
+all_passed = all(value == 'success' for value in steps.values()) and not errors
+record['verification_passed'] = all_passed
+record['verification_status'] = ('passed_synthetic_fixture_scope' if all_passed else
+    'failed' if errors or 'failure' in steps.values() else 'cancelled' if 'cancelled' in steps.values() else 'incomplete')
+(out / 'manifest.json').write_text(json.dumps(record, indent=2) + '\n')
+print(json.dumps(record, indent=2))
+sys.exit(1 if errors else 0)
