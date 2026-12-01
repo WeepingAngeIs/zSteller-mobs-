@@ -59,7 +59,7 @@ The behavior reference is the pinned upstream Infernal source commit
 The Stellar Java implementation is original. Source loot values are data, and the
 legacy Java implementation was not copied.
 
-## Authored hosted tests, not executed evidence
+## Hosted evidence and its limits
 
 `LootGameTests` covers actual loaded-registry parsing of all 47 source entries,
 component/count preservation, malformed/unknown/oversized omission, original
@@ -68,6 +68,10 @@ entity NBT guard roundtrips, canceled/no-player/unowned/mixed-legacy exclusions,
 and additive experience. A separate batch uses a real lethal player hit on a
 synthetic mob and checks the registered death pipeline and resulting world item.
 
-These are authored GameTests awaiting the permitted hosted workflow. No local
-build, Minecraft launch, Java test execution, successful Actions run, screenshot,
-or result is claimed by this document.
+These cases passed in the retained hosted dedicated-server suite; see
+[verification status](verification-status.md) for the exact run, commit, JAR hash
+and observed counts. They are headless cases with logs, separate from the client
+screenshots. Entity NBT checks occur in memory and do not prove a process restart,
+filesystem fault or arbitrary world rollback. Full-pack loot integration and the
+random-enchantment augmentation above remain cutover gaps. No local build/test
+or user-instance execution was used.

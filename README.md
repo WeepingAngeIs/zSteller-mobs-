@@ -4,7 +4,9 @@ An original standalone Minecraft **1.21.1 / NeoForge 21.1.249 / Java 21** minibo
 
 ## Current status
 
-**Hosted verification is in progress on the approved isolated branch.** Anya explicitly approved public source publication only to `codex/stellar-mobs-20261130`, following the initial approval block. The first hosted run is [46569515608](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46569515608). No successful build, tested JAR, or screenshots are claimed until the hosted evidence is inspected. This is not a cutover-ready replacement. See [verification status](docs/verification-status.md).
+**A hosted test candidate is ready, with genuine UI/HUD evidence reviewed.** Run [46576709888](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46576709888) passed the build, seven source-audit checks, 28 Java unit checks, 28 required GameTest methods, the separate exact-version OPAC scenario and 18 original client captures. One GameTest method is the OPAC-absent wrapper; actual claims coverage comes from the separate ordinary-server scenario. Full Unyielding replacement parity and cutover remain blocked.
+
+The tested commit is [`f73eef6be87abcad336e8b8515c2e21e64c9f791`](https://github.com/WeepingAngeIs/zSteller-mobs-/commit/f73eef6be87abcad336e8b8515c2e21e64c9f791), on the approved isolated branch `codex/stellar-mobs-20261130`. The [exact test JAR](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46576709888/artifacts/15453590907) is `stellar-mobs-0.1.0-test.1.jar` (**131,877 bytes**), SHA-256 `924cb0ea761e2e8b2329052a7b187e6ea135f4fd91b1fa58b93576fe494dc9ad`. The [original evidence bundle](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46576709888/artifacts/15453675574) keeps headless logs separate from the real client screenshots. See [verification status](docs/verification-status.md) for exact scope, image review and remaining gates.
 
 Keep Infernal Mobs and Infernal Iron Golems in the user's instances. The candidate automatically blocks new assignment when either legacy mod is loaded and leaves legacy saved entities untouched. Automatic Stellar assignment starts disabled. Nothing in this repository installs, merges, releases, or deploys the mod.
 
@@ -18,8 +20,8 @@ Keep Infernal Mobs and Infernal Iron Golems in the user's instances. The candida
 - **Alchemist** chooses validated actual registered potions, including supported installed-mod entries, then applies bounded noncollectible splashes. Poison and regeneration are examples in the registry, not the production pool's hard-coded contents. Unknown instant callbacks are excluded until verified. Its HUD icon is a potion symbol.
 - **Disarm** relocates the exact verified attacking-hand stack to an eligible ordinary inventory slot. Unsupported worn-backpack and durable-drop transactions leave the item in hand. The generic vanilla attack hook is disabled with Better Combat until the hand integration is verified; the service can handle either explicitly verified hand.
 - Original bounded implementations of additional legacy-style traits; unsupported and deliberately changed behavior is visible in the editor and [compatibility report](docs/compatibility.md).
-- Archived source loot tables, component-preserving stack parsing, bounded trait-count rewards, and separate XP handling. Exact random-enchantment parity remains under review.
-- Optional OPAC 0.33.0 public-API checks and a cancellable effect-target event. Source review does not substitute for the planned hosted claim-boundary test.
+- Archived source loot tables, component-preserving stack parsing, bounded trait-count rewards, and separate XP handling. Legacy random-enchantment augmentation is not implemented; supplied enchantment components are preserved.
+- OPAC 0.33.0 public-API checks and a cancellable effect-target event. One hosted ordinary-server claim-boundary scenario passed 26 assertions across eight checks; full-pack policies remain unverified.
 
 ## Preset provenance and migration
 
@@ -31,11 +33,11 @@ Modded class settings that cannot be mapped unambiguously remain unresolved. Aut
 
 ## Hosted evidence workflow
 
-The workflow runs only on the isolated `codex/stellar-mobs-*` branches, on standard free hosted `ubuntu-24.04` runners. It is configured to:
+The workflow runs on isolated `codex/stellar-mobs-*` branches, on standard free hosted `ubuntu-24.04` runners. Only `codex/stellar-mobs-20261130` was used and authorized for this task. The retained run completed these stages:
 
 1. Generate an original empty GameTest template, compile the production JAR, and run pure-logic/source-audit checks.
 2. Load that packaged JAR with a separate evidence-only mod in real dedicated-server GameTests.
-3. Repeat the compatibility scenarios with the official OPAC 0.33.0 fixture.
+3. Run one ordinary dedicated-server claim-boundary scenario with the official OPAC 0.33.0 fixture and real profile services.
 4. Run a separate real Minecraft client/server visual demonstration under Xvfb, including actual server-triggered fades and editor GUI scales 2, 3, and 4.
 5. Verify the actual loaded production JAR hash in the headless and visual runs and collect original PNGs, scenario metadata, test reports and logs in `stellar-mobs-evidence-<commit>`.
 6. Retain the exact production binary in `stellar-mobs-test-jar-<commit>`.

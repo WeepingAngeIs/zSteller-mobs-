@@ -1,5 +1,10 @@
 # Disarm safety and current coverage
 
+The ordinary-inventory path and safe-in-hand fallback have demonstrated hosted
+coverage. Exact retained run, commit and JAR identity are recorded in
+[verification status](verification-status.md). These results do not establish
+full Unyielding compatibility or any unavailable backpack/protected-drop path.
+
 ## Implemented behavior
 
 `DisarmService.tryDisarm(ServerPlayer, InteractionHand)` accepts the exact attacking
@@ -8,6 +13,12 @@ active trait, chance, cooldown, successful eligible attack and protection checks
 The service additionally rejects client/off-thread calls, dead/removed players,
 creative and spectator players, non-inventory containers, and source slots that
 deny removal.
+
+The production vanilla attack hook verifies the main hand through the registered
+attack and accepted-damage events. It is disabled when Better Combat is loaded
+until that combat integration can identify the attacking hand reliably. The
+service accepts either explicitly verified hand; a direct offhand service test
+does not prove an offhand attack path supplied by another combat mod.
 
 The entire held stack moves into one empty ordinary inventory slot. Main storage
 slots 9–35 are preferred, followed by other hotbar slots. The selected hotbar slot,
@@ -34,12 +45,12 @@ This follows the approved fallback when durable recovery cannot be made reliable
 
 | Path | Status |
 | --- | --- |
-| Empty eligible ordinary inventory slot | Implemented |
+| Empty eligible ordinary inventory slot | Implemented; real hosted vanilla-attack and direct-service cases passed |
 | Worn Sophisticated Backpack | Not verified; no writes attempted |
 | Other or unsupported backpack | Unsupported; no writes attempted |
 | Protected floating world drop | Not enabled; no unsafe drop is spawned |
 | Recovery journal / retry queue | None; no item leaves the original save unit |
-| Full inventory at lava, liquids, void or unsafe position | Stack remains in hand |
+| Full inventory at lava, liquids, void or unsafe position | Stack remains in hand; actual hosted lava/void full-inventory fixtures passed |
 
 The latest available pack log identified Sophisticated Backpacks
 `1.21.1-3.26.21.2249`, but a log entry does not establish a transactional worn-backpack
@@ -68,14 +79,56 @@ interaction, logout/reload and save restoration. Until then this is a cutover ga
 
 ## Verification scope
 
-`InventoryTransactionTest` authors checks for main-hand and offhand identity,
-components/counts, selected-slot exclusion, full inventory with an unsupported
-backpack, capacity and permission rejection, occupied-destination/source-change
-races, overstack rejection, four fault-injected mutation boundaries and successful
-retry. `AttemptGateTest` authors checks for repeated same-tick hits, reentrancy,
-capacity, distinct players and cleanup. These tests run only in hosted CI.
+### Actual hosted Minecraft cases
 
-The snapshot test proves the model's before/after conservation, not operating-system
-crash durability or a real Minecraft logout/reload. Hosted server tests, when
-reported, must identify their exact JAR/commit/run and distinguish an NBT roundtrip
-from an actual restarted server. No local or user instance is involved.
+All seven `DisarmGameTests` cases have passed with the packaged production mod in
+an isolated dedicated-server fixture. One calls the real vanilla `Player.attack`
+method on a synthetic `FakePlayer` and observes exactly one `AttackEntityEvent`
+and one accepted damage event through the registered production handlers. With
+the configured activation chance fixed to one for the scenario, the same held
+stack moves once to ordinary inventory and the non-attacking offhand remains
+unchanged. No attack-memory, damage-handler or Disarm service call is injected in
+that case. A non-damageable stack with custom components separates the transfer
+check from ordinary weapon durability changes.
+
+The other cases exercise the service using actual Minecraft player inventories
+and `ItemStack` objects: main-hand and offhand relocation, component/count and
+object-identity preservation, repeated same-tick rejection, full inventories at
+lava and below the world, creative/spectator and open-container refusal, and
+selected-slot exclusion. The offhand cases call the service directly with an
+explicit hand; they do not demonstrate an offhand combat-mod hook.
+
+The player persistence case calls Minecraft's `saveWithoutId` and `load` on NBT in
+memory, then checks the one preserved destination stack and empty source hand.
+This is an actual Minecraft NBT save/load roundtrip, **not** a real logout,
+disconnect/reconnect, server restart, disk-write acknowledgement or crash test.
+Synthetic actors also do not establish remote-client packet handling or
+simultaneous real-player stress coverage.
+
+### Pure-rule transaction and gate cases
+
+The hosted `InventoryTransactionTest` unit tests passed checks for main-hand and
+offhand identity, component/count conservation, selected-slot exclusion, whole-
+stack capacity and permission refusal, overstack rejection, occupied-destination
+and replaced-source changes injected during permission checks, four injected
+mutation-failure boundaries, and successful retry after rollback. These are
+deterministic model/port tests. They do not inject faults into Minecraft's file
+storage or prove recovery from an operating-system interruption.
+
+The test labelled as an unverified backpack uses a synthetic model stack whose
+item-id string resembles a Sophisticated Backpacks item. It verifies that the
+ordinary-inventory algorithm refuses a full inventory without touching the
+modelled stack. Sophisticated Backpacks is not installed or worn in that test,
+and no supported backpack API or external content store is exercised.
+
+The hosted `AttemptGateTest` unit tests passed repeated-tick, reentrancy,
+capacity, distinct-owner, cleanup and retry cases. Gate capacity counts active
+attempt identifiers; it is not a pending-item journal or protected-drop capacity
+test. Cleanup carries no item contents. The before/after snapshot test establishes
+conservation in the transaction model only.
+
+Worn-backpack transfer, protected drops, owner pickup and reliable recovery remain
+unavailable. Real logout/restart, save-failure and interruption/recovery evidence
+is still required before those paths can be enabled. The tested safe fallback
+keeps the stack in its original hand. No local build/test or user instance was
+involved in the demonstrated hosted checks.

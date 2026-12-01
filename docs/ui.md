@@ -30,9 +30,9 @@ The small fixed header, tabs, content rectangle, validation line and footer occu
 separate areas. Field pages adapt to available scaled height. Browser arrows sit
 in their own row above fields. Apply/Close and field-page arrows remain outside
 scrollable content. The layout computes coordinates in Minecraft's scaled GUI
-space, including the normal minimum 320×180 GUI size. Hosted screenshots are
-required to verify actual rendering; static layout reasoning is not screenshot
-evidence.
+space. The hosted review includes a 320×240 scaled GUI. Actual framebuffer
+captures establish the reviewed rendering; static layout reasoning alone is not
+screenshot evidence.
 
 Numbers are staged locally. Invalid number fields block Apply; server validation
 remains authoritative. Tooltips explain units, -1 inheritance, allow-list semantics
@@ -72,3 +72,9 @@ belong in the named consolidated evidence artifact.
 API references consulted: NeoForged's versioned 1.21.1 screen and key-mapping
 documentation, and the upstream 1.21.1 `RegisterGuiLayersEvent`, `ClientTickEvent`
 and `ClientPlayerNetworkEvent` source. No legacy mod UI or artwork was copied.
+
+## Reviewed hosted captures
+
+Run [46576709888](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46576709888) produced 18 original 1280×960 framebuffer captures. All were inspected. The editor's custom labels, icons and golem portrait are sharp; browser and footer controls remain separated at GUI scales 2, 3 and 4. The production screen now draws Minecraft's background blur before custom content, preventing the subsequent widget pass from blurring those labels and portraits. Startup toasts and hover tooltips do not cover the retained captures.
+
+The reviewed HUD scenes show four pink animation frames, four theme palettes, a single focused bar, the potion-only Alchemist symbol and actual server-triggered Alchemist/Yoink gray states. The upward/left/right and belly-led pull icons are readable in their captured views. The scale-3 trait sidebar has a minor final-letter wrap in the selected iron-golem registry id, without overlap. Captures demonstrate these views and scales; they are not a complete interaction, accessibility or full-pack integration test. The original files, scene scope and exact JAR hash are identified in [verification status](verification-status.md).
