@@ -52,7 +52,7 @@ public final class LootGameTests {
     }
     @GameTest(templateNamespace="stellarmobsevidence",template="empty",timeoutTicks=80)
     public static void loot_archived_source_tables_parse_in_real_registry(GameTestHelper helper) throws Exception {
-        try(InputStream in=LootGameTests.class.getResourceAsStream("/presets/unyielding-candidate.json")) {
+        try(InputStream in=ConfigStore.class.getResourceAsStream("/presets/unyielding-candidate.json")) {
             helper.assertTrue(in!=null,"Candidate source preset absent");
             StellarConfig cfg=StellarConfig.GSON.fromJson(new String(in.readAllBytes(),StandardCharsets.UTF_8),StellarConfig.class);
             int total=0;

@@ -54,14 +54,38 @@ public final class TraitIcons {
             }
             case "disarm" -> {rect(a,8,2+bob,2,7,1);rect(a,5,8+bob,7,2,2);rect(a,8,10+bob,2,3,1);arrow(a,3,5,-1,0,3);}
             case "berserk" -> {line(a,3,3,12,12,1);line(a,12,3,3,12,1);rect(a,2,2,3,3,2);rect(a,10,2,3,3,2);dot(a,8,1+f%2,3);}
-            case "bulwark", "unyielding" -> {rect(a,4,3,8,7,1);line(a,4,9,8,13,1);line(a,11,9,8,13,1);rect(a,7,4,2,7,2);line(a,5,7+bob,10,7+bob,3);}
+            case "bulwark" -> {rect(a,4,3,8,7,1);line(a,4,9,8,13,1);line(a,11,9,8,13,1);rect(a,7,4,2,7,2);line(a,5,7+bob,10,7+bob,3);}
+            case "unyielding" -> {
+                // A planted boot with a broad ground anchor, distinct from Bulwark's shield.
+                rect(a,5,3,4,7,1);rect(a,5,9,8,3,1);rect(a,5,5,4,2,2);
+                line(a,3,12,13,12,1);rect(a,4,13,2,1,3);rect(a,11,13,2,1,3);
+                arrow(a,2,10,0,1,3);dot(a,7+f,14,2);
+            }
             case "cloaking" -> {line(a,8,2,3,12,1);line(a,8,2,12,12,1);rect(a,3,11,10,2,1);rect(a,6,5,4,2,2);dot(a,2+f,3,3);}
             case "darkness" -> {rect(a,3,4,10,7,1);rect(a,4,5,8,5,2);rect(a,5,5,2,2,1);rect(a,10,5,2,2,1);line(a,5,12,11,12,3);dot(a,3+f,2,2);}
-            case "exhaust", "sapper" -> {rect(a,5,3,6,10,1);rect(a,7,1,2,2,1);rect(a,6,9-f%3,4,3,2);line(a,2,5,3,7,3);line(a,12,5,13,7,3);}
+            case "exhaust" -> {rect(a,5,3,6,10,1);rect(a,7,1,2,2,1);rect(a,6,9-f%3,4,3,2);line(a,2,5,3,7,3);line(a,12,5,13,7,3);}
+            case "sapper" -> {
+                // A hunger drumstick: round meat and a split bone, never a second battery icon.
+                rect(a,7,4+bob,5,5,1);rect(a,8,3+bob,3,1,1);rect(a,12,5+bob,1,3,1);
+                rect(a,8,5+bob,3,3,2);line(a,8,8+bob,4,12,1);
+                rect(a,2,10,3,2,3);rect(a,4,12,2,2,3);dot(a,13,10+f%3,2);
+            }
             case "fiery" -> {line(a,8,2,4,9,1);line(a,8,2,9,7,1);line(a,11,5,12,11,1);rect(a,4,9,8,4,1);rect(a,6,8+bob,4,5-bob,2);dot(a,11,2+f%2,3);}
             case "gravity" -> {rect(a,5,2,6,3,1);line(a,8,5,8,9,1);arrow(a,8,12,0,1,2);line(a,2,13,4,13,3);line(a,12,13,14,13,3);}
             case "lifesteal" -> {heart(a,8,7,1);rect(a,7,7,2,4,2);arrow(a,2,8,1,0,3);dot(a,12,2+f%3,2);}
-            case "poisonous", "wither" -> {rect(a,4,3,8,7,1);rect(a,5,10,2,2,1);rect(a,9,10,2,2,1);rect(a,5,5,2,2,3);rect(a,9,5,2,2,3);line(a,3,13,12,13,2);dot(a,2+f,2,2);}
+            case "poisonous" -> {
+                // A toxin droplet with two dark fangs and a moving glint.
+                line(a,8,2,4,8,1);line(a,8,2,12,8,1);rect(a,4,8,9,3,1);
+                rect(a,5,11,7,2,1);rect(a,7,13,3,1,1);rect(a,6,7,5,5,3);
+                rect(a,6,9,1,3,1);rect(a,10,9,1,3,1);dot(a,8,6+f%3,2);
+            }
+            case "wither" -> {
+                // Three skulls joined to a narrow spine, distinct from Poisonous and Ghastly.
+                int d=f%2;rect(a,6,3,4,5,1);rect(a,2,5+d,3,4,1);rect(a,11,5-d,3,4,1);
+                dot(a,7,5,3);dot(a,9,5,3);dot(a,3,6+d,2);dot(a,12,6-d,2);
+                line(a,3,9+d,7,10,1);line(a,12,9-d,8,10,1);rect(a,7,8,2,6,1);
+                line(a,5,11,10,11,2);dot(a,10+f%3,13,3);
+            }
             case "quicksand" -> {line(a,3,2,12,2,1);line(a,3,13,12,13,1);line(a,4,3,11,12,1);line(a,11,3,4,12,1);rect(a,6,9,4,3,2);dot(a,7,5+f,3);}
             case "regen" -> {heart(a,8,8,1);rect(a,7,5,2,6,2);rect(a,5,7,6,2,2);dot(a,2+f,3,3);}
             case "sprint" -> {line(a,5,4,7,9,1);rect(a,6,9,7,3,1);rect(a,3,11,10,2,2);line(a,1,5+f%2,4,5+f%2,3);line(a,2,8,4,8,3);}

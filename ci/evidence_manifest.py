@@ -69,9 +69,30 @@ if steps['build'] == 'success' and (not record['unit_suites'] or
         any(s['failures'] or s['errors'] for s in record['unit_suites'])):
     errors.append('Successful build step has missing, empty, or failed unit evidence')
 
+expected_game_tests = sum(len(re.findall(r'(?m)^\s*@GameTest\s*\(', path.read_text()))
+                          for path in (root / 'src/evidence').glob('**/*.java'))
+record['expected_game_test_annotations'] = expected_game_tests
+record['game_test_runs'] = {}
 for stage in ('standalone', 'opac'):
     log = out / ('gametest-' + stage + '.log')
     text = log.read_text(errors='replace') if log.is_file() else ''
+    discovered = [int(n) for n in re.findall(r'\b(\d+) tests are now running\b', text)]
+    completed = [int(n) for n in re.findall(r'\b(\d+) GAME TESTS COMPLETE IN\b', text)]
+    failures = [int(n) for n in re.findall(r'\b(\d+) (?:required|optional) tests? failed\b', text)]
+    counts_match = (expected_game_tests > 0 and bool(discovered) and bool(completed)
+                    and all(n == expected_game_tests for n in discovered + completed))
+    record['game_test_runs'][stage] = {
+        'expected_tests': expected_game_tests,
+        'discovered_tests': discovered[-1] if discovered else None,
+        'completed_tests': completed[-1] if completed else None,
+        'discovery_summary_missing': not discovered,
+        'completion_summary_missing': not completed,
+        'counts_match_expected': counts_match,
+        'reported_failed_tests': sum(failures),
+        'failure_summary_observed': bool(failures),
+    }
+    if steps[stage] == 'success' and (not counts_match or any(failures)):
+        errors.append(stage + ' has missing/mismatched GameTest counts or reported failed tests')
     verified = bool(jar_hash and re.search(r'STELLAR_GAMETEST_PRODUCTION_JAR: VERIFIED file=\S+ sha256='
                                         + re.escape(jar_hash) + r' workflowHashMatched=true\b', text))
     record['runtime_jar_checks'][stage] = {'verified': verified, 'log_present': log.is_file()}
@@ -124,12 +145,12 @@ if visual_file.is_file():
         if actual != declared:
             errors.append('Visual directory contains missing or undeclared PNG captures')
         record['visual']['completion_verified'] = (complete.is_file() and visual.get('status') == 'complete'
-            and visual.get('expectedScreenshots') == visual.get('capturedScreenshots') == len(captures) == 16
+            and visual.get('expectedScreenshots') == visual.get('capturedScreenshots') == len(captures) == 18
             and len(errors) == start_errors)
     except Exception as exc:
         errors.append('Visual evidence validation failed: ' + type(exc).__name__)
 if steps['visual'] == 'success' and not record['visual']['completion_verified']:
-    errors.append('Visual step succeeded without a verified complete 16-capture manifest')
+    errors.append('Visual step succeeded without a verified complete 18-capture manifest')
 
 all_passed = all(value == 'success' for value in steps.values()) and not errors
 record['verification_passed'] = all_passed

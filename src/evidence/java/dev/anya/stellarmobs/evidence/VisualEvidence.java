@@ -221,6 +221,8 @@ public final class VisualEvidence {
             new Step("12-editor-yoink-scale3.png","Real modifier browser and Yoink icon; fixed controls; GUI scale 3",null,"TRAITS","yoink",3,-1),
             new Step("13-editor-potions-scale3.png","Real loaded potion registry browser and weighting controls; GUI scale 3",null,"POTIONS",null,3,-1),
             new Step("14-editor-blastoff-scale4.png","Real Blast Off editor with bounded controls and pagination; GUI scale 4",null,"TRAITS","blast_off",4,-1),
+            new Step("14a-editor-left-scale4.png","Real leftward trait icon and controls; direction is relative to mob-to-target axis; GUI scale 4",null,"TRAITS","sidestep_left",4,-1),
+            new Step("14b-editor-right-scale4.png","Real rightward trait icon and controls; opposite of leftward; GUI scale 4",null,"TRAITS","sidestep_right",4,-1),
             new Step("15-editor-visuals-scale4.png","Real reduced/off presentation controls; GUI scale 4",null,"VISUALS",null,4,-1),
             new Step("16-hud-animation-off.png","Focused HUD with icon animation and ornaments disabled",null,null,"animation_off",2,0)
         );

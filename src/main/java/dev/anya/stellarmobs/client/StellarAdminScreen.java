@@ -45,7 +45,8 @@ public final class StellarAdminScreen extends Screen {
         super(Component.literal("Stellar Mobs — server rules"));this.config=authorizedConfig.copy();this.message=message;
         for(Tab t:Tab.values())queries.put(t,"");
         BuiltInRegistries.ENTITY_TYPE.keySet().stream().map(Object::toString).filter(id->!id.equals("minecraft:player")).sorted().forEach(entityIds::add);
-        BuiltInRegistries.POTION.keySet().stream().filter(id->{var p=BuiltInRegistries.POTION.get(id);return p!=null&&!p.getEffects().isEmpty()&&p.getEffects().stream().allMatch(e->e.getEffect().isBound());}).map(Object::toString).sorted().forEach(potionIds::add);
+        // Use the server's supported-registry validation, without hiding valid entries an admin denied.
+        dev.anya.stellarmobs.core.PotionPool.discover(new StellarConfig.PotionRule()).stream().map(e->e.id().toString()).forEach(potionIds::add);
     }
     public void serverMessage(String text,boolean good){message=text;messageGood=good;waiting=false;waitTicks=0;if(applyButton!=null)applyButton.active=true;}
     public void serverAccepted(StellarConfig accepted,String text){config=accepted.copy();dirty=false;serverMessage(text,true);rebuild();}
