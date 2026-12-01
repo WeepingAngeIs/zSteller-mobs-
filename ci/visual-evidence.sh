@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+command -v grep >/dev/null
 mkdir -p evidence-output runs/visual-server
 cat > runs/visual-server/eula.txt <<'EOF'
 eula=true
@@ -32,11 +33,11 @@ cleanup() {
 }
 trap cleanup EXIT
 for attempt in $(seq 1 180); do
-  if rg -q 'Done \(' evidence-output/visual-server-console.log; then break; fi
+  if grep -qF 'Done (' evidence-output/visual-server-console.log; then break; fi
   if ! kill -0 "$server_pid" 2>/dev/null; then cat evidence-output/visual-server-console.log; exit 1; fi
   sleep 2
 done
-rg -q 'Done \(' evidence-output/visual-server-console.log
+grep -qF 'Done (' evidence-output/visual-server-console.log
 set +e
 (cd "$client_dir" && timeout 420s xvfb-run -a -s '-screen 0 1280x960x24' gradle --no-daemon runEvidenceClient) > evidence-output/visual-client-console.log 2>&1
 client_exit=$?

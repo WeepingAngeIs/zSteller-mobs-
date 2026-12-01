@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+command -v grep >/dev/null
 mkdir -p evidence-output/opac runs/opac-dedicated
 cat > runs/opac-dedicated/eula.txt <<'EOF'
 eula=true
@@ -30,7 +31,7 @@ cp -a runs/opac-dedicated/logs evidence-output/opac/server-logs 2>/dev/null || t
 cp -a runs/opac-dedicated/crash-reports evidence-output/opac/crash-reports 2>/dev/null || true
 cp runs/opac-dedicated/stellar-opac-evidence/result.json evidence-output/opac/result.json 2>/dev/null || true
 if [ "$server_exit" -ne 0 ]; then exit "$server_exit"; fi
-rg 'STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS.*directional_current_target' evidence-output/opac-dedicated.log
+grep -E 'STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS.*directional_current_target' evidence-output/opac-dedicated.log
 python3 - <<'PY'
 import json, os, pathlib
 
