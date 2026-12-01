@@ -181,7 +181,8 @@ public final class VisualEvidence {
         state.traits.forEach(t->traits.add(t.id()));state.disabled.forEach(t->disabled.add(t.id()));
         reply.add("traits",traits);reply.add("disabled",disabled);
     }
-    private static JsonObject productionArtifact() {
+    /** Shared with headless server startup; this method loads no client classes. */
+    static JsonObject productionArtifact() {
         if (artifactIdentity != null) return artifactIdentity;
         try {
             var information=net.neoforged.fml.ModList.get().getModFileById("stellarmobs");

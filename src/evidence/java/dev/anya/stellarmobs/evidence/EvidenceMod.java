@@ -1,19 +1,34 @@
 package dev.anya.stellarmobs.evidence;
 
+import net.minecraft.gametest.framework.GameTestServer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 
 /** Separate evidence fixture, never packaged into the production mod JAR. */
 @Mod("stellarmobsevidence")
 public final class EvidenceMod {
     public EvidenceMod(IEventBus modBus) {
         EvidencePotionFixtures.register(modBus);
+        NeoForge.EVENT_BUS.addListener(EvidenceMod::verifyProductionJar);
         if (!Boolean.getBoolean("stellarmobs.evidence")) return;
         modBus.addListener(VisualEvidence::registerPackets);
         NeoForge.EVENT_BUS.addListener(VisualEvidence::login);
         if (FMLEnvironment.dist == Dist.CLIENT) VisualEvidence.Client.register();
+    }
+
+    private static void verifyProductionJar(ServerAboutToStartEvent event) {
+        // This hook also runs in GameTestServer, before tests or world loading.
+        // Verification exceptions deliberately abort startup instead of allowing
+        // headless evidence from loose classes or a different production JAR.
+        var artifact = VisualEvidence.productionArtifact();
+        String scope = event.getServer() instanceof GameTestServer ? "GAMETEST" : "SERVER";
+        System.out.println("STELLAR_" + scope + "_PRODUCTION_JAR: VERIFIED file="
+                + artifact.get("loadedJar").getAsString() + " sha256="
+                + artifact.get("loadedJarSha256").getAsString() + " workflowHashMatched="
+                + artifact.get("matchedWorkflowJar").getAsBoolean());
     }
 }

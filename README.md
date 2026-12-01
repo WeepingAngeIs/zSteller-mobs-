@@ -4,7 +4,7 @@ An original standalone Minecraft **1.21.1 / NeoForge 21.1.249 / Java 21** minibo
 
 ## Current status
 
-**Source and hosted test workflow prepared; no build or test has run yet.** The first push of the isolated branch was rejected by automatic approval review because the repository is public and the task prohibits publication. This is not a tested JAR or a cutover-ready replacement. See [verification status](docs/verification-status.md).
+**Hosted verification is in progress on the approved isolated branch.** Anya explicitly approved public source publication only to `codex/stellar-mobs-20261130`, following the initial approval block. The first hosted run is [46569515608](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46569515608). No successful build, tested JAR, or screenshots are claimed until the hosted evidence is inspected. This is not a cutover-ready replacement. See [verification status](docs/verification-status.md).
 
 Keep Infernal Mobs and Infernal Iron Golems in the user's instances. The candidate automatically blocks new assignment when either legacy mod is loaded and leaves legacy saved entities untouched. Automatic Stellar assignment starts disabled. Nothing in this repository installs, merges, releases, or deploys the mod.
 
@@ -37,7 +37,7 @@ The workflow runs only on the isolated `codex/stellar-mobs-*` branches, on stand
 2. Load that packaged JAR with a separate evidence-only mod in real dedicated-server GameTests.
 3. Repeat the compatibility scenarios with the official OPAC 0.33.0 fixture.
 4. Run a separate real Minecraft client/server visual demonstration under Xvfb, including actual server-triggered fades and editor GUI scales 2, 3, and 4.
-5. Verify the actual loaded production JAR hash before screenshots and collect original PNGs, scenario metadata, test reports and logs in `stellar-mobs-evidence-<commit>`.
+5. Verify the actual loaded production JAR hash in the headless and visual runs and collect original PNGs, scenario metadata, test reports and logs in `stellar-mobs-evidence-<commit>`.
 6. Retain the exact production binary in `stellar-mobs-test-jar-<commit>`.
 
 The evidence mod and its synthetic potion fixtures are excluded from the deliverable JAR. Headless tests have logs and no screenshots; visual demonstrations carry their own scenario scope. No user worlds, player data, credentials, or private dependency assets belong in the evidence artifacts.

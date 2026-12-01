@@ -32,7 +32,7 @@ public final class StellarMobs {
     @SubscribeEvent public void starting(ServerAboutToStartEvent event){ConfigStore.load(event.getServer());}
     @SubscribeEvent public void stopped(ServerStoppedEvent event){StellarEngine.reset();StellarNetwork.reset();DisarmService.reset();StellarLoot.clearCache();}
     @SubscribeEvent public void logout(PlayerEvent.PlayerLoggedOutEvent event){var id=event.getEntity().getUUID();StellarEngine.forget(id);StellarNetwork.forget(id);DisarmService.forget(id);}
-    @SubscribeEvent public void spawn(MobSpawnEvent.FinalizeSpawn event){if(!event.getEntity().level().isClientSide)StellarEngine.rollNew(event.getEntity());}
+    @SubscribeEvent public void spawn(FinalizeSpawnEvent event){if(!event.getEntity().level().isClientSide)StellarEngine.rollNew(event.getEntity());}
     @SubscribeEvent public void join(EntityJoinLevelEvent event){if(!event.getLevel().isClientSide&&event.getEntity() instanceof Mob mob)StellarEngine.state(mob);}
     @SubscribeEvent public void attack(AttackEntityEvent event){StellarEngine.rememberAttack(event.getEntity(),event.getTarget());}
     @SubscribeEvent public void beforeDamage(LivingDamageEvent.Pre event){StellarEngine.beforeDamage(event);}
