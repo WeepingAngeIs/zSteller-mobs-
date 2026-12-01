@@ -5,6 +5,7 @@ import dev.anya.stellarmobs.core.StellarEngine;
 import dev.anya.stellarmobs.core.Trait;
 import java.lang.reflect.Method;
 import java.util.*;
+import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -38,8 +39,7 @@ public final class ProtectionGameTests {
         private final int x, z;
         private boolean installed;
 
-        SyntheticClaim(GameTestHelper helper, BlockPos protectedPosition) throws ReflectiveOperationException {
-            ServerLevel level = helper.getLevel();
+        SyntheticClaim(ServerLevel level, BlockPos protectedPosition, BiConsumer<Boolean, String> verify) throws ReflectiveOperationException {
             dimension = level.dimension().location();
             x = protectedPosition.getX() >> 4;
             z = protectedPosition.getZ() >> 4;
@@ -52,7 +52,7 @@ public final class ProtectionGameTests {
             Object api = access.getMethod("get", MinecraftServer.class).invoke(null, level.getServer());
             claims = access.getMethod("getServerClaimsManager").invoke(api);
             unclaim = claimsType.getMethod("unclaim", ResourceLocation.class, int.class, int.class);
-            helper.assertTrue(claimsType.getMethod("get", ResourceLocation.class, int.class, int.class)
+            verify.accept(claimsType.getMethod("get", ResourceLocation.class, int.class, int.class)
                     .invoke(claims, dimension, x, z) == null, "Fixture must never replace a pre-existing claim");
 
             // A generated owner belongs only to this hosted fixture, never a user/player account.
@@ -67,18 +67,18 @@ public final class ProtectionGameTests {
             Object pickup = options.getField("CLAIM_EXCEPTION_ITEM_PICKUP_MOBS").get(null);
             // The reviewed 0.33.0 public option's default is the no-exception player group.
             Object noException = defaultValue.invoke(config, mobs);
-            helper.assertTrue(noException instanceof String, "OPAC exception option changed type");
+            verify.accept(noException instanceof String, "OPAC exception option changed type");
             set.invoke(config, protect, true);
             set.invoke(config, mobs, noException);
             set.invoke(config, pickup, noException);
-            helper.assertTrue(Boolean.TRUE.equals(effective.invoke(config, protect))
+            verify.accept(Boolean.TRUE.equals(effective.invoke(config, protect))
                             && Objects.equals(noException, effective.invoke(config, mobs))
                             && Objects.equals(noException, effective.invoke(config, pickup)),
                     "Synthetic claim policy was rejected; no protection pass can be claimed");
             Object claim = claimsType.getMethod("claim", ResourceLocation.class, UUID.class,
                     int.class, int.class, int.class, boolean.class).invoke(claims, dimension, owner, -1, x, z, false);
             installed = claim != null;
-            helper.assertTrue(installed, "OPAC did not create the synthetic protected chunk");
+            verify.accept(installed, "OPAC did not create the synthetic protected chunk");
         }
 
         @Override public void close() throws ReflectiveOperationException {
@@ -86,23 +86,23 @@ public final class ProtectionGameTests {
         }
     }
 
-    private static Mob mob(GameTestHelper helper, EntityType<? extends Mob> type,
+    private static Mob mob(ServerLevel level, BiConsumer<Boolean, String> verify, EntityType<? extends Mob> type,
                            double x, double y, double z, List<Entity> cleanup) {
-        Mob result = type.create(helper.getLevel());
-        helper.assertTrue(result != null, "Claim fixture entity could not be created");
+        Mob result = type.create(level);
+        verify.accept(result != null, "Claim fixture entity could not be created");
         result.setNoAi(true);
         result.setNoGravity(true);
         result.setPersistenceRequired();
         result.setPos(x, y, z);
-        helper.assertTrue(helper.getLevel().addFreshEntity(result), "Claim fixture entity failed to join level");
+        verify.accept(level.addFreshEntity(result), "Claim fixture entity failed to join level");
         cleanup.add(result);
         return result;
     }
 
-    private static ItemEntity item(GameTestHelper helper, Mob at, List<Entity> cleanup) {
-        ItemEntity result = new ItemEntity(helper.getLevel(), at.getX(), at.getY(), at.getZ(), new ItemStack(Items.STICK));
+    private static ItemEntity item(ServerLevel level, BiConsumer<Boolean, String> verify, Mob at, List<Entity> cleanup) {
+        ItemEntity result = new ItemEntity(level, at.getX(), at.getY(), at.getZ(), new ItemStack(Items.STICK));
         result.setNoGravity(true);
-        helper.assertTrue(helper.getLevel().addFreshEntity(result), "Claim fixture item failed to join level");
+        verify.accept(level.addFreshEntity(result), "Claim fixture item failed to join level");
         cleanup.add(result);
         return result;
     }
@@ -116,34 +116,50 @@ public final class ProtectionGameTests {
             helper.succeed();
             return;
         }
+        runClaimScenario(helper.getLevel(), helper.absolutePos(new BlockPos(7, 6, 7)), helper::assertTrue);
+        helper.succeed();
+    }
+
+    /** The ordinary dedicated-server runner executes these same assertions, without a GameTestServer shim. */
+    static String runClaimScenario(ServerLevel level, BlockPos origin, BiConsumer<Boolean, String> verify)
+            throws ReflectiveOperationException {
+        verify.accept(ModList.get().isLoaded(OPAC), "Required OPAC fixture dependency was not loaded");
         String version = ModList.get().getModContainerById(OPAC).orElseThrow().getModInfo().getVersion().toString();
-        helper.assertTrue(version.equals("0.33.0"), "Claims fixture requires the source-reviewed OPAC0.33.0 binary");
-        helper.assertTrue(ProtectionChecks.status().contains("public API adapter"), "OPAC public adapter could not bind");
-        BlockPos origin = helper.absolutePos(new BlockPos(7, 6, 7));
+        verify.accept(version.equals("0.33.0"), "Claims fixture requires the source-reviewed OPAC0.33.0 binary");
+        verify.accept(ProtectionChecks.status().contains("public API adapter"), "OPAC public adapter could not bind");
         int boundary = ((origin.getX() >> 4) + 1) << 4;
         List<Entity> cleanup = new ArrayList<>();
         try (EngineGameTests.Rules rules = new EngineGameTests.Rules()) {
-            Mob actor = mob(helper, EntityType.ZOMBIE, boundary - 2.8, origin.getY(), origin.getZ() + 0.5, cleanup);
-            Mob outside = mob(helper, EntityType.COW, boundary - 0.8, origin.getY(), origin.getZ() + 0.5, cleanup);
-            Mob inside = mob(helper, EntityType.COW, boundary + 0.8, origin.getY(), origin.getZ() + 0.5, cleanup);
-            try (SyntheticClaim claim = new SyntheticClaim(helper, inside.blockPosition())) {
-                helper.assertTrue(ProtectionChecks.allowsAttack(actor, outside), "Unclaimed-side control was unexpectedly blocked");
-                helper.assertTrue(!ProtectionChecks.allowsAttack(actor, inside), "Actual protected cow was not blocked");
+            Mob actor = mob(level, verify, EntityType.ZOMBIE, boundary - 2.8, origin.getY(), origin.getZ() + 0.5, cleanup);
+            Mob outside = mob(level, verify, EntityType.COW, boundary - 0.8, origin.getY(), origin.getZ() + 0.5, cleanup);
+            Mob inside = mob(level, verify, EntityType.COW, boundary + 0.8, origin.getY(), origin.getZ() + 0.5, cleanup);
+            try (SyntheticClaim claim = new SyntheticClaim(level, inside.blockPosition(), verify)) {
+                verify.accept(ProtectionChecks.allowsAttack(actor, outside), "Unclaimed-side control was unexpectedly blocked");
+                verify.accept(!ProtectionChecks.allowsAttack(actor, inside), "Actual protected cow was not blocked");
                 actor.setTarget(outside);
                 rules.c.potions.allow = new TreeSet<>(Set.of("minecraft:poison"));
                 rules.c.potions.radius = 3;
                 rules.c.potions.maxTargets = 8;
-                helper.assertTrue(StellarEngine.assign(actor, List.of(Trait.ALCHEMIST)), "Claim splash fixture assignment failed");
-                helper.assertTrue(StellarEngine.splash(actor, outside) == 1, "Splash did not independently filter its protected victim");
-                helper.assertTrue(outside.hasEffect(MobEffects.POISON), "Unclaimed-side splash control received no effect");
-                helper.assertTrue(!inside.hasEffect(MobEffects.POISON), "Splash crossed the protected claim boundary");
-                ItemEntity outsideItem = item(helper, outside, cleanup);
-                ItemEntity insideItem = item(helper, inside, cleanup);
-                helper.assertTrue(ProtectionChecks.allowsPickup(actor, outsideItem), "Unclaimed item pickup control was blocked");
-                helper.assertTrue(!ProtectionChecks.allowsPickup(actor, insideItem), "Public pickup check ignored protected item policy");
-                System.out.println("STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS direct_attack splash_each_victim pickup_policy version=0.33.0");
+                verify.accept(StellarEngine.assign(actor, List.of(Trait.ALCHEMIST)), "Claim splash fixture assignment failed");
+                verify.accept(StellarEngine.splash(actor, outside) == 1, "Splash did not independently filter its protected victim");
+                verify.accept(outside.hasEffect(MobEffects.POISON), "Unclaimed-side splash control received no effect");
+                verify.accept(!inside.hasEffect(MobEffects.POISON), "Splash crossed the protected claim boundary");
+                ItemEntity outsideItem = item(level, verify, outside, cleanup);
+                ItemEntity insideItem = item(level, verify, inside, cleanup);
+                verify.accept(ProtectionChecks.allowsPickup(actor, outsideItem), "Unclaimed item pickup control was blocked");
+                verify.accept(!ProtectionChecks.allowsPickup(actor, insideItem), "Public pickup check ignored protected item policy");
+                verify.accept(StellarEngine.assign(actor, List.of(Trait.BLAST_OFF)), "Claim directional fixture assignment failed");
+                actor.setTarget(inside);
+                var protectedMotion = inside.getDeltaMovement();
+                verify.accept(!StellarEngine.move(actor, inside, Trait.BLAST_OFF)
+                                && protectedMotion.equals(inside.getDeltaMovement()),
+                        "Directional mechanic changed a protected current target");
+                actor.setTarget(outside);
+                verify.accept(StellarEngine.move(actor, outside, Trait.BLAST_OFF) && outside.getDeltaMovement().y > 0,
+                        "Unclaimed current-target directional control did not launch");
             }
         } finally { cleanup.forEach(Entity::discard); }
-        helper.succeed();
+        System.out.println("STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS direct_attack splash_each_victim pickup_policy directional_current_target version=0.33.0");
+        return version;
     }
 }

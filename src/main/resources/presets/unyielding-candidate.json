@@ -33,7 +33,12 @@
       "armorBonus": 0.0,
       "baseHealth": 30.0,
       "damageMultiplier": 1.0,
-      "deny": [],
+      "deny": [
+        "berserk",
+        "disarm",
+        "lifesteal",
+        "one_up"
+      ],
       "enabled": true,
       "healthMultiplier": 1.0,
       "spawnChance": -1.0,
@@ -218,7 +223,9 @@
       "armorBonus": 0.0,
       "baseHealth": 16.0,
       "damageMultiplier": 1.0,
-      "deny": [],
+      "deny": [
+        "cloaking"
+      ],
       "enabled": true,
       "healthMultiplier": 1.0,
       "spawnChance": -1.0,
@@ -379,7 +386,7 @@
     "weights": {}
   },
   "preset": "unyielding-1.0.14-review-required",
-  "provenance": "Source: Cobblemon Unyielding-1.0.14.zip SHA256 e8ca8063be848a7e7658eb7bc8cd0dc08da06cf5b8e33f7fe7e3ddac23f5e0a0. Archived configs inspected 2026-11-30; current server configs, 31 modded class mappings and saved entities remain unverified. Original traits intentionally changed or unavailable are detailed in docs/compatibility.md and unyielding-1.0.14-source.json. Automatic spawning disabled pending parity/cutover.",
+  "provenance": "Source: Cobblemon Unyielding-1.0.14.zip SHA256 e8ca8063be848a7e7658eb7bc8cd0dc08da06cf5b8e33f7fe7e3ddac23f5e0a0. Archived configs inspected 2026-11-30; current server configs, 31 modded class mappings and saved entities remain unverified. Exact vanilla Creeper/Spider trait exclusions are source-derived from Infernal Mobs commit e5e029972df3e454652436d52c7fdeb082adcbea; Sticky's exclusion intentionally maps to Disarm. A broader CaveSpider exclusion was not inferred from the legacy class-matching code. Original traits intentionally changed or unavailable are detailed in docs/compatibility.md and unyielding-1.0.14-source.json. Automatic spawning disabled pending parity/cutover.",
   "revision": 0,
   "schema": 1,
   "spawnChance": 0.06666666666666667,

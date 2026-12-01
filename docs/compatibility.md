@@ -99,6 +99,8 @@ Legacy configuration normally addresses these as `MM_...` class names. One notab
 
 Declared legacy incompatible pairs are Webber/Blastoff, Webber/Gravity, and Sticky/Storm. Entity exclusions declared by those trait classes include Creeper for 1UP, Berserk, LifeSteal, and Sticky, and Spider for Cloaking. The old selection code has questionable direction/order checks; symmetric intended exclusions are a documented correction, not proof of identical probability distribution.
 
+The editable candidate preserves the explicit Creeper exclusions, mapping Sticky deliberately to Disarm, and the exact vanilla Spider exclusion for Cloaking. These derive from pinned trait-class declarations, not fields in the archived configuration. Legacy selection calls `entity.getClass().isAssignableFrom(blockedClass)`, the reverse of a general subtype exclusion. Extending the Spider rule to CaveSpider or modded spider subclasses would change that matching behavior, so no broader exclusion is inferred. The unavailable `one_up` deny entry remains represented for compatibility.
+
 ### Candidate differences that remain cutover gaps
 
 The standalone catalogue explicitly labels unavailable legacy abilities. Several implemented effects are deliberately bounded alternatives: Storm uses a focused magic strike, Webber uses slowing without placing blocks, and Gravity uses slowing rather than the original knockback. Alchemist's configurable registry-potion selection and the new directional movement family are custom capabilities. These entries must not be counted as exact legacy parity merely because they have similar names.
@@ -109,11 +111,11 @@ The candidate's active-mob, effect, health, duration, and target limits are deli
 
 `ProtectionChecks` uses OPAC 0.33.0's documented public API and fails closed if that version/signature cannot be checked. Every splash victim needs an independent protection check in addition to the normal attack/target eligibility checks. It does not grant full-protection passes. The actor and source are retained so checks do not reduce an owned interaction to anonymous damage. FTB Chunks and Flan are recognized as unsupported protection providers and block direct effect application until an adapter is verified. This detection list does not establish compatibility with every possible claims mod; normal cancellable events and an extension event remain required.
 
-OPAC source review and a successful compile are not the same as a claim-boundary runtime test. Keep that gap visible until a hosted fixture verifies allowed and denied targets, multiple splash targets, and item recovery/pickup rules using the official matching dependency.
+OPAC source review and a successful compile are not the same as a claim-boundary runtime test. The hosted integration fixture uses an ordinary isolated dedicated server with real profile services. Minecraft's specialized GameTest server has a null profile cache, which OPAC 0.33.0 dereferences during startup; that observed harness limitation is not worked around in the production mod. The integration outcome must verify allowed and denied targets, multiple splash targets, and pickup rules using the official matching dependency and the exact Stellar JAR.
 
-### Authored hosted fixtures; execution still required
+### Hosted fixture scope
 
-The following evidence-mod tests are authored separately from the distributable mod. They have not been built or executed locally. Source presence is not a passing result; replace this status only with the exact hosted run, logs, and JAR identity.
+The following evidence-mod tests are separate from the distributable mod. They have not been built or executed locally. Source presence is not a passing result; see [verification status](verification-status.md) for observed hosted outcomes and exact run/JAR identity.
 
 | Fixture | Assertions prepared | Practical limit |
 | --- | --- | --- |
@@ -121,6 +123,7 @@ The following evidence-mod tests are authored separately from the distributable 
 | `EngineGameTests` potion cases | Real registry discovery of poison, regeneration, and an evidence-only registered potion; rejection of empty/missing/unsupported instant-effect entries and invalid weights; actual harmful/beneficial application with target/duration/amplifier caps | The synthetic modded potion establishes the supported API shape, not compatibility with every pack potion. |
 | `EngineGameTests` assignment/persistence case | Admin assignment rejects every pair of directional traits; corrupt duplicate/multiple-direction NBT normalizes deterministically; rejected assignment leaves a mob unmodified | This is Stellar-state validation, not migration of an actual saved Unyielding mob. |
 | `EngineGameTests` fading cases | Actual committed hits; one trait per successful hit; success can chain; the same event cannot roll again after healing; distinct same-tick hits with equal final health remain distinct; max-health bonus remains fixed; failure sets 600 ticks; ticks and rejected/environmental damage do not roll | The full 600-tick boundary is also a pure-rule test; the server fixture checks the persisted deadline and immediate suppression. |
+| `SpawnGameTests` | Actual finalize/join events; once-only spawn decisions; forced golem eligibility, base health 150 and eight denials; player-created exclusion and explicit new-spawn opt-in; no automatic enrollment of unowned NBT; 24 seeded directional-exclusion rolls; legacy markers remain untouched | This is a synthetic event/NBT fixture, not every village, spawner, command, full-pack or copied-world creation path. |
 | `ProtectionGameTests` optional OPAC case | Public API creates a synthetic protected chunk; direct attacks and item-pickup checks distinguish protected/unclaimed sides; an actual potion splash excludes a protected victim across the boundary | Requires the official matching OPAC fixture. It does not establish full-pack policy, owner-drop recovery, or a durable Disarm drop implementation. |
 
 `ProtectionGameTests` prints `NOT_EXECUTED` when the optional dependency is absent. That baseline result must never be counted as claims coverage. The dedicated OPAC run must require the dependency and the `STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS` marker after all assertions. The fixture creates only synthetic hosted-world claims, refuses to replace a pre-existing claim, and removes its claim and entities before returning.
@@ -164,4 +167,4 @@ Fading applies server-side to committed eligible damage hits when the mob is str
 5. Exercise copied-world migration with audit output and rollback; prove no automatic changes to unrelated/existing mobs.
 6. Document deliberate differences and remaining gaps. Only a later explicit owner-approved cutover may remove the legacy JARs.
 
-No local build, live or TEST installation, default-branch merge, release, publication, or legacy-JAR removal is authorized by completing this checklist in documentation.
+Anya explicitly authorized source/workflow publication only to `codex/stellar-mobs-20261130` in the supplied public repository, and the free hosted build/evidence artifacts. No local build, live or TEST installation, default-branch merge, release, other publication, repository visibility change, or legacy-JAR removal is authorized by completing this checklist in documentation.

@@ -38,13 +38,11 @@ jobs:
           cp -a runs/gametest/logs evidence-output/gametest-standalone-logs
       - name: OPAC public API compatibility on dedicated server
         id: opac
-        run: |
-          set -o pipefail
-          gradle --no-daemon -PwithOpac=true runGameTestServer 2>&1 | tee evidence-output/gametest-opac.log
-          rg 'STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS' evidence-output/gametest-opac.log
-          cp -a runs/gametest-opac/logs evidence-output/gametest-opac-logs
+        timeout-minutes: 10
+        run: bash ci/opac-evidence.sh
       - name: Real Minecraft client screenshots
         id: visual
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 15
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'

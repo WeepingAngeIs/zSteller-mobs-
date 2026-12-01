@@ -73,7 +73,7 @@ expected_game_tests = sum(len(re.findall(r'(?m)^\s*@GameTest\s*\(', path.read_te
                           for path in (root / 'src/evidence').glob('**/*.java'))
 record['expected_game_test_annotations'] = expected_game_tests
 record['game_test_runs'] = {}
-for stage in ('standalone', 'opac'):
+for stage in ('standalone',):
     log = out / ('gametest-' + stage + '.log')
     text = log.read_text(errors='replace') if log.is_file() else ''
     discovered = [int(n) for n in re.findall(r'\b(\d+) tests are now running\b', text)]
@@ -98,12 +98,41 @@ for stage in ('standalone', 'opac'):
     record['runtime_jar_checks'][stage] = {'verified': verified, 'log_present': log.is_file()}
     if log.is_file():
         record['runtime_jar_checks'][stage]['log_sha256'] = sha(log)
-    if stage == 'opac':
-        record['runtime_jar_checks'][stage]['claim_scenario_executed_pass'] = 'STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS' in text
     if steps[stage] == 'success' and not verified:
         errors.append(stage + ' has no matching packaged-JAR runtime verification')
-    if stage == 'opac' and steps[stage] == 'success' and 'STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS' not in text:
-        errors.append('OPAC step has no executed claim-scenario pass marker')
+
+# OPAC requires an ordinary dedicated server's profile services. The specialized
+# GameTestServer intentionally lacks those services, so this is a separate actual
+# server scenario with its own outcome and identity, not a second GameTest pass.
+opac_log = out / 'opac-dedicated.log'
+opac_text = opac_log.read_text(errors='replace') if opac_log.is_file() else ''
+opac_jar_verified = bool(jar_hash and re.search(r'STELLAR_SERVER_PRODUCTION_JAR: VERIFIED file=\S+ sha256='
+                                              + re.escape(jar_hash) + r' workflowHashMatched=true\b', opac_text))
+claim_pass = 'STELLAR_OPAC_CLAIM_TEST: EXECUTED_PASS' in opac_text
+record['runtime_jar_checks']['opac'] = {'verified': opac_jar_verified, 'log_present': opac_log.is_file(),
+                                      'claim_scenario_executed_pass': claim_pass}
+if opac_log.is_file():
+    record['runtime_jar_checks']['opac']['log_sha256'] = sha(opac_log)
+opac_result = out / 'opac/result.json'
+record['opac_dedicated'] = {'completion_verified': False, 'result_present': opac_result.is_file(),
+                           'scope': 'One actual claim-boundary scenario in an ordinary dedicated server; not a second GameTest suite.'}
+if opac_result.is_file():
+    try:
+        result = json.loads(opac_result.read_text())
+        record['opac_dedicated']['result'] = result
+        record['opac_dedicated']['result_sha256'] = sha(opac_result)
+        loaded = result.get('loadedProductionArtifact', {})
+        expected = {'status': 'passed', 'scenario': 'opac_claim_boundary', 'commit': record['commit'],
+                    'githubRunId': record['run_id'], 'githubRunAttempt': record['run_attempt'],
+                    'opacVersion': '0.33.0', 'testJarSha256': jar_hash,
+                    'dedicatedServer': True, 'profileCachePresent': True}
+        record['opac_dedicated']['completion_verified'] = (all(value is not None and result.get(key) == value for key, value in expected.items())
+            and loaded.get('loadedJarSha256') == jar_hash and loaded.get('matchedWorkflowJar') is True
+            and opac_jar_verified and claim_pass)
+    except Exception as exc:
+        errors.append('OPAC dedicated-server result is malformed: ' + type(exc).__name__)
+if steps['opac'] == 'success' and not record['opac_dedicated']['completion_verified']:
+    errors.append('OPAC stage has no verified actual dedicated-server claim result for this JAR/run')
 
 complete = out / 'visual/visual-complete.json'
 partial = out / 'visual/manifest.json'

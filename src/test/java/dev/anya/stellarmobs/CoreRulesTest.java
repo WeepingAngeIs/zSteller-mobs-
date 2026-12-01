@@ -66,6 +66,12 @@ class CoreRulesTest {
             assertTrue(c.validate().isEmpty(),c.validate().toString());assertFalse(c.enabled);assertFalse(c.includePlayerCreatedGolems);
             assertEquals(1,c.rule("minecraft:iron_golem").spawnChance);assertEquals(150,c.rule("minecraft:iron_golem").baseHealth);
             assertEquals(8,c.rule("minecraft:iron_golem").deny.size());assertFalse(c.unresolvedClassHealth.isEmpty());
+            // Pinned upstream trait classes name Creeper.class and Spider.class.
+            // Sticky is intentionally replaced by Disarm; 1UP stays denied even while unavailable.
+            assertEquals(Set.of("berserk","disarm","lifesteal","one_up"),c.rule("minecraft:creeper").deny);
+            assertEquals(Set.of("cloaking"),c.rule("minecraft:spider").deny);
+            assertFalse(c.rule("minecraft:cave_spider").deny.contains("cloaking"),
+                    "Do not infer a broader spider-family exclusion from legacy reverse assignability");
         }catch(java.io.IOException e){fail(e);}
     }
 }

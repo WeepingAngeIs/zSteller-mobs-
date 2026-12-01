@@ -29,6 +29,16 @@ neoForge {
             systemProperty 'stellarmobs.test.opac.required', project.hasProperty('withOpac') ? 'true' : 'false'
             jvmArgument '-Xmx2G'
         }
+        opacEvidenceServer {
+            server()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/opac-dedicated')
+            programArgument '--nogui'
+            systemProperty 'stellarmobs.evidence.opac', 'true'
+            systemProperty 'stellarmobs.test.opac.required', 'true'
+            jvmArgument '-Xmx2G'
+        }
         evidenceClient {
             client()
             sourceSet = sourceSets.evidence

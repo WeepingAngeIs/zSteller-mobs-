@@ -14,6 +14,7 @@ public final class EvidenceMod {
     public EvidenceMod(IEventBus modBus) {
         EvidencePotionFixtures.register(modBus);
         NeoForge.EVENT_BUS.addListener(EvidenceMod::verifyProductionJar);
+        if (Boolean.getBoolean("stellarmobs.evidence.opac")) NeoForge.EVENT_BUS.addListener(OpacEvidence::tick);
         if (!Boolean.getBoolean("stellarmobs.evidence")) return;
         modBus.addListener(VisualEvidence::registerPackets);
         NeoForge.EVENT_BUS.addListener(VisualEvidence::login);
