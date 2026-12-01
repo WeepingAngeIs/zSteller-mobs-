@@ -1,0 +1,67 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.anya.stellarmobs'
+version = '0.1.0-test.1'
+base { archivesName = 'stellar-mobs' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+repositories { mavenCentral(); maven { url='https://api.modrinth.com/maven' } }
+sourceSets {
+    evidence {
+        compileClasspath += sourceSets.main.output
+    }
+}
+neoForge {
+    version = '21.1.249'
+    addModdingDependenciesTo sourceSets.evidence
+    mods {
+        stellarmobs { sourceSet sourceSets.main }
+        stellarmobsevidence { sourceSet sourceSets.evidence }
+    }
+    runs {
+        gameTestServer {
+            type = 'gameTestServer'
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'stellarmobsevidence'
+            systemProperty 'stellarmobs.test.opac.required', project.hasProperty('withOpac') ? 'true' : 'false'
+            jvmArgument '-Xmx2G'
+        }
+        evidenceClient {
+            client()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/visual')
+            systemProperty 'stellarmobs.evidence', 'true'
+            programArguments.addAll '--width', '1280', '--height', '960', '--username', 'StellarEvidence', '--quickPlayMultiplayer', '127.0.0.1:25565'
+            jvmArgument '-Xmx2G'
+        }
+        evidenceServer {
+            server()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/visual-server')
+            programArgument '--nogui'
+            systemProperty 'stellarmobs.evidence', 'true'
+            jvmArgument '-Xmx2G'
+        }
+    }
+}
+configurations { evidenceImplementation.extendsFrom implementation; evidenceRuntimeOnly.extendsFrom runtimeOnly }
+dependencies {
+    evidenceRuntimeOnly files(tasks.named('jar'))
+    if(project.hasProperty('withOpac')) evidenceRuntimeOnly 'maven.modrinth:gF3BGWvG:yWmXD7GW'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding='UTF-8'; options.release=21 }
+tasks.withType(Test).configureEach { useJUnitPlatform(); testLogging { events 'passed', 'skipped', 'failed' } }
+tasks.withType(Jar).configureEach { preserveFileTimestamps=false; reproducibleFileOrder=true }
+tasks.register('evidenceJar',Jar) {
+    dependsOn tasks.named('evidenceClasses')
+    from sourceSets.evidence.output
+    archiveClassifier='evidence-only'
+}
+tasks.named('jar') { manifest { attributes('Implementation-Version': project.version, 'Implementation-Title':'Stellar Mobs') } }

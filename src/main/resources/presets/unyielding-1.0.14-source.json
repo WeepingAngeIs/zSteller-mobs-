@@ -1,0 +1,575 @@
+{
+  "activation": {
+    "automaticExistingMobMigration": false,
+    "blockWhenLegacyInstalled": true,
+    "enabled": false,
+    "reason": "Keep legacy JARs; remaining capability/full-pack/save parity gaps"
+  },
+  "global": {
+    "antiMobFarm": false,
+    "dimensionIDBlackList": [],
+    "disableHealthBar": false,
+    "eliteRarity": 15,
+    "entityTagBlackList": [
+      "affixes"
+    ],
+    "infernoRarity": 7,
+    "maxDamage": 10.0,
+    "mobFarmCheckIntervals": 0,
+    "mobFarmDamageTrigger": 0.0,
+    "modHealthFactor": 1.0,
+    "ultraRarity": 7,
+    "useSimpleEntityClassNames": true
+  },
+  "golem": {
+    "allowPlayerBuiltGolems": false,
+    "baseHealth": 150.0,
+    "deniedLegacyTraits": [
+      "Ghastly",
+      "Storm",
+      "Alchemist",
+      "Webber",
+      "Blastoff",
+      "Fiery",
+      "Choke",
+      "Gravity"
+    ],
+    "enabled": true,
+    "entityId": "minecraft:iron_golem",
+    "forced": true,
+    "newMobsOnly": true,
+    "preserveVanillaAI": true
+  },
+  "intentionalChanges": [
+    "Sticky becomes exact-stack, loss-safe Disarm",
+    "Below-30-percent hit-triggered trait fading with cooldown only after a failed roll",
+    "No automatic reroll of old or unmarked saved entities",
+    "Offensive effects require actual eligible target/attacker; no neutral nearest-player target acquisition",
+    "Effects and direct changes respect budgets and verified protection checks"
+  ],
+  "legacyEnabledTraits": {
+    "MM_1UP": true,
+    "MM_Alchemist": true,
+    "MM_Berserk": true,
+    "MM_Blastoff": true,
+    "MM_Bulwark": true,
+    "MM_Choke": true,
+    "MM_Cloaking": true,
+    "MM_Darkness": true,
+    "MM_Ender": true,
+    "MM_Exhaust": true,
+    "MM_Fiery": true,
+    "MM_Ghastly": true,
+    "MM_Gravity": true,
+    "MM_Lifesteal": true,
+    "MM_Ninja": true,
+    "MM_Poisonous": true,
+    "MM_Quicksand": true,
+    "MM_Regen": true,
+    "MM_Rust": true,
+    "MM_Sapper": true,
+    "MM_Sprint": true,
+    "MM_Sticky": true,
+    "MM_Storm": true,
+    "MM_Unyielding": true,
+    "MM_Vengeance": true,
+    "MM_Weakness": true,
+    "MM_Webber": true,
+    "MM_Wither": true
+  },
+  "lootIntent": {
+    "bonusXpOnEligiblePlayerKill": 25,
+    "drawCount": "ceil(original_trait_count / 5)",
+    "format": "Normalized vanilla id/count from validated component-free SNBT in archive; custom components require registry validation",
+    "randomEnchantments": "Legacy random-enchantment procedure requires runtime parity test",
+    "tables": {
+      "droppedItemIDsElite": [
+        {
+          "count": 1,
+          "id": "minecraft:iron_shovel"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_pickaxe"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_axe"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_sword"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_hoe"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_helmet"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_boots"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_chestplate"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_leggings"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_helmet"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_boots"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_chestplate"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_leggings"
+        },
+        {
+          "count": 5,
+          "id": "minecraft:cookie"
+        }
+      ],
+      "droppedItemIDsInfernal": [
+        {
+          "count": 1,
+          "id": "minecraft:enchanted_book"
+        },
+        {
+          "count": 3,
+          "id": "minecraft:diamond"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:diamond_sword"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:diamond_axe"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:diamond_hoe"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:diamond_pickaxe"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:diamond_shovel"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_helmet"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_boots"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_chestplate"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_leggings"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:diamond_helmet"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:diamond_boots"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:diamond_chestplate"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:diamond_leggings"
+        },
+        {
+          "count": 3,
+          "id": "minecraft:ender_pearl"
+        }
+      ],
+      "droppedItemIDsUltra": [
+        {
+          "count": 1,
+          "id": "minecraft:iron_hoe"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:bow"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_helmet"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_boots"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_chestplate"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:chainmail_leggings"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_helmet"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_boots"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_chestplate"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:iron_leggings"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:golden_helmet"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:golden_boots"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:golden_chestplate"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:golden_leggings"
+        },
+        {
+          "count": 3,
+          "id": "minecraft:golden_apple"
+        },
+        {
+          "count": 5,
+          "id": "minecraft:blaze_powder"
+        },
+        {
+          "count": 1,
+          "id": "minecraft:enchanted_book"
+        }
+      ]
+    },
+    "tierByTraitCount": {
+      "elite": "<=5",
+      "infernal": ">10",
+      "ultra": "6..10"
+    }
+  },
+  "purpose": "Source-reviewed intent snapshot; not an active preset or migration approval",
+  "schema": 1,
+  "source": {
+    "archive": "Cobblemon Unyielding-1.0.14.zip",
+    "archiveSha256": "e8ca8063be848a7e7658eb7bc8cd0dc08da06cf5b8e33f7fe7e3ddac23f5e0a0",
+    "golemConfigSha256": "80a8ac5dfcc738bf78b3d2d4d703167f09c4b0ace007a6e48b5465cdf49c48bb",
+    "infernalConfigSha256": "b68516abd3c485646ef7dc9a956400bc6408e9cccbc4fefb32e3b789cceb1c48",
+    "inspected": "2026-11-30",
+    "minecraft": "1.21.1",
+    "neoforge": "21.1.249",
+    "scope": "Archived pack overrides; current server effective config and mob saves still need verification"
+  },
+  "unknowns": [
+    "No entity saves or region files in this archive",
+    "Current-server configuration may differ from exported archive",
+    "All original capabilities and loot behavior not yet proved equivalent",
+    "Modded class-name mappings remain unresolved",
+    "Worn backpack transactions need exact supported API/runtime verification"
+  ],
+  "unresolvedClassAllowed": {
+    "Amethyst_Crab_Entity": true,
+    "ArmoredGiant": true,
+    "Cockatrice": true,
+    "DeathTome": true,
+    "GhostEntity": true,
+    "GiantMiner": true,
+    "HostileWolf": true,
+    "HydraEntity": true,
+    "Kobold": true,
+    "Koboleton_Entity": true,
+    "Maledictus_Entity": true,
+    "Mimic": true,
+    "Naga": true,
+    "Redcap": true,
+    "SirenEntity": true,
+    "Slider": true,
+    "StymphalianBirdEntity": true,
+    "SwarmSpider": true,
+    "Swet": true,
+    "TheGatekeeper": true,
+    "The_Harbinger_Entity": true,
+    "TrollEntity": true,
+    "Valkyrie": true,
+    "ValkyrieQueen": true,
+    "WaterMage": true,
+    "WeepingAngel": true,
+    "WildenHunter": true,
+    "WildenStalker": true,
+    "WinterWolf": true,
+    "Yeti": true,
+    "Zephyr": true
+  },
+  "unresolvedClassForced": {
+    "Amethyst_Crab_Entity": false,
+    "ArmoredGiant": false,
+    "Cockatrice": false,
+    "DeathTome": false,
+    "GhostEntity": false,
+    "GiantMiner": false,
+    "HostileWolf": false,
+    "HydraEntity": false,
+    "Kobold": false,
+    "Koboleton_Entity": false,
+    "Maledictus_Entity": false,
+    "Mimic": false,
+    "Naga": false,
+    "Redcap": false,
+    "SirenEntity": false,
+    "Slider": false,
+    "StymphalianBirdEntity": false,
+    "SwarmSpider": false,
+    "Swet": false,
+    "TheGatekeeper": false,
+    "The_Harbinger_Entity": false,
+    "TrollEntity": false,
+    "Valkyrie": false,
+    "ValkyrieQueen": false,
+    "WaterMage": false,
+    "WeepingAngel": false,
+    "WildenHunter": false,
+    "WildenStalker": false,
+    "WinterWolf": false,
+    "Yeti": false,
+    "Zephyr": false
+  },
+  "unresolvedClassHealth": {
+    "Cockatrice": 20.0,
+    "GhostEntity": 30.0,
+    "HydraEntity": 250.0,
+    "Kobold": 13.0,
+    "Koboleton_Entity": 25.0,
+    "Mimic": 40.0,
+    "Naga": 200.0,
+    "StymphalianBirdEntity": 24.0,
+    "Swet": 12.0,
+    "TrollEntity": 50.0,
+    "Valkyrie": 50.0,
+    "ValkyrieQueen": 500.0,
+    "WeepingAngel": 20.0,
+    "WildenStalker": 15.0,
+    "WinterWolf": 30.0,
+    "Yeti": 20.0,
+    "Zephyr": 5.0
+  },
+  "vanillaMappingCandidates": {
+    "minecraft:bogged": {
+      "baseHealth": 16.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Bogged",
+      "permitted": true
+    },
+    "minecraft:cave_spider": {
+      "baseHealth": 12.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "CaveSpider",
+      "permitted": true
+    },
+    "minecraft:creeper": {
+      "baseHealth": 30.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Creeper",
+      "permitted": true
+    },
+    "minecraft:drowned": {
+      "baseHealth": 20.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Drowned",
+      "permitted": true
+    },
+    "minecraft:elder_guardian": {
+      "baseHealth": 80.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "ElderGuardian",
+      "permitted": true
+    },
+    "minecraft:ender_dragon": {
+      "baseHealth": null,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "EnderDragon",
+      "permitted": true
+    },
+    "minecraft:enderman": {
+      "baseHealth": 40.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "EnderMan",
+      "permitted": true
+    },
+    "minecraft:evoker": {
+      "baseHealth": 24.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Evoker",
+      "permitted": true
+    },
+    "minecraft:guardian": {
+      "baseHealth": 30.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Guardian",
+      "permitted": true
+    },
+    "minecraft:hoglin": {
+      "baseHealth": 40.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Hoglin",
+      "permitted": true
+    },
+    "minecraft:husk": {
+      "baseHealth": 20.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Husk",
+      "permitted": true
+    },
+    "minecraft:illusioner": {
+      "baseHealth": null,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Illusioner",
+      "permitted": true
+    },
+    "minecraft:iron_golem": {
+      "baseHealth": 150.0,
+      "forced": true,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "IronGolem",
+      "permitted": true
+    },
+    "minecraft:phantom": {
+      "baseHealth": 20.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Phantom",
+      "permitted": true
+    },
+    "minecraft:pillager": {
+      "baseHealth": 15.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Pillager",
+      "permitted": true
+    },
+    "minecraft:silverfish": {
+      "baseHealth": 8.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Silverfish",
+      "permitted": true
+    },
+    "minecraft:skeleton": {
+      "baseHealth": 30.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Skeleton",
+      "permitted": true
+    },
+    "minecraft:slime": {
+      "baseHealth": 1.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Slime",
+      "permitted": true
+    },
+    "minecraft:spider": {
+      "baseHealth": 16.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Spider",
+      "permitted": true
+    },
+    "minecraft:stray": {
+      "baseHealth": 20.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Stray",
+      "permitted": true
+    },
+    "minecraft:vindicator": {
+      "baseHealth": 24.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Vindicator",
+      "permitted": true
+    },
+    "minecraft:witch": {
+      "baseHealth": 26.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Witch",
+      "permitted": true
+    },
+    "minecraft:wither_skeleton": {
+      "baseHealth": 20.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "WitherSkeleton",
+      "permitted": true
+    },
+    "minecraft:zombie": {
+      "baseHealth": 30.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "Zombie",
+      "permitted": true
+    },
+    "minecraft:zombie_villager": {
+      "baseHealth": 20.0,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "ZombieVillager",
+      "permitted": true
+    },
+    "minecraft:zombified_piglin": {
+      "baseHealth": null,
+      "forced": false,
+      "identityVerification": "Revalidate in loaded pack before migration",
+      "legacyClass": "ZombifiedPiglin",
+      "permitted": true
+    }
+  }
+}

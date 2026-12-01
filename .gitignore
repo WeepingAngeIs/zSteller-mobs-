@@ -1,0 +1,7 @@
+.gradle/
+build/
+runs/
+*.log
+private_sources/
+evidence-output/
+__pycache__/

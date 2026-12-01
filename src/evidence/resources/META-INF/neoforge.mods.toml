@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="stellarmobsevidence"
+version="0.1.0-test.1"
+displayName="Stellar Mobs Hosted Evidence"
+description='''Synthetic hosted GameTests and real client screenshot fixtures. Evidence only; never install in a player world.'''
+[[dependencies.stellarmobsevidence]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249,21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.stellarmobsevidence]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.stellarmobsevidence]]
+modId="stellarmobs"
+type="required"
+versionRange="[0.1.0-test.1]"
+ordering="AFTER"
+side="BOTH"
