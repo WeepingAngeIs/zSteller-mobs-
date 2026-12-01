@@ -25,6 +25,15 @@ sudo apt-get update -qq
 sudo apt-get install -y xvfb libgl1-mesa-dri libopenal1
 client_dir="$(mktemp -d /tmp/stellar-client.XXXXXX)"
 rsync -a --exclude='.git' --exclude='runs' --exclude='evidence-output' ./ "$client_dir/"
+# This is a fresh, disposable CI profile. Its first-run accessibility screen can
+# hold the normal Quick Play continuation before any connection is attempted.
+# Use Minecraft 1.21.1's persisted option instead of bypassing connection/UI APIs.
+mkdir -p "$client_dir/runs/visual"
+cat > "$client_dir/runs/visual/options.txt" <<'EOF'
+onboardAccessibility:false
+pauseOnLostFocus:false
+tutorialStep:none
+EOF
 gradle --no-daemon runEvidenceServer > evidence-output/visual-server-console.log 2>&1 &
 server_pid=$!
 cleanup() {

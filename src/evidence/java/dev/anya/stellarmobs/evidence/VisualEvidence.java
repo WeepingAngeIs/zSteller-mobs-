@@ -232,6 +232,11 @@ public final class VisualEvidence {
         private static final JsonArray captures=new JsonArray();
         private static boolean renderCapture=false,finished=false;
         private static Path directory;
+        private static final JsonArray clientTransitions=new JsonArray();
+        private static String lastClientState="",failureMessage;
+        private static JsonObject failureDiagnostic;
+        private static boolean diagnosticCapturePending=false,diagnosticWriteWarned=false;
+        private static long failureDeadlineNanos;
         private Client() { }
         public static void register() {
             clientReply=Client::reply;
@@ -239,7 +244,7 @@ public final class VisualEvidence {
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(Client::render);
         }
         private static void reply(String text) {
-            if (!"waiting_stage".equals(phase)) return;
+            if (finished || failureMessage!=null || !"waiting_stage".equals(phase)) return;
             JsonObject reply=JsonParser.parseString(text).getAsJsonObject();
             if(reply.has("error")){fail("Server fixture: "+reply.get("error").getAsString());return;}
             if(!STEPS.get(index).stage.equals(reply.get("stage").getAsString())){fail("Unexpected stage acknowledgement");return;}
@@ -250,6 +255,15 @@ public final class VisualEvidence {
             var mc=net.minecraft.client.Minecraft.getInstance();
             if(directory==null)directory=mc.gameDirectory.toPath().resolve("stellar-evidence");
             totalTicks++;elapsed++;
+            recordClientState(mc);
+            if(failureMessage!=null) {
+                if(System.nanoTime()>=failureDeadlineNanos) {
+                    failureDiagnostic.addProperty("status","capture_timed_out");
+                    failureDiagnostic.addProperty("captureError","No completed framebuffer callback within 10 seconds");
+                    stopAfterFailure();
+                }
+                return;
+            }
             if(totalTicks>4800){fail("Visual harness timed out in "+phase);return;}
             if(mc.player==null || mc.level==null)return;
             // Fixed synthetic viewing pose. Normal client movement packets carry it
@@ -296,7 +310,12 @@ public final class VisualEvidence {
             if(step.selection!=null){if("MOBS".equals(step.tab))screen.selectEntity(step.selection);if("TRAITS".equals(step.tab))screen.selectTrait(step.selection);}
         }
         private static void render(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
-            if(!renderCapture||finished)return;
+            if(finished)return;
+            if(failureMessage!=null) {
+                if(diagnosticCapturePending) captureFailure();
+                return;
+            }
+            if(!renderCapture)return;
             Step step=STEPS.get(index);
             int frame=dev.anya.stellarmobs.client.StellarClient.frame();
             if(step.frame>=0 && frame!=step.frame)return;
@@ -309,7 +328,7 @@ public final class VisualEvidence {
             net.minecraft.client.Screenshot.grab(directory.toFile(),step.filename,mc.getMainRenderTarget(),message->mc.execute(()->saved(step,frame)));
         }
         private static void saved(Step step,int frame) {
-            if(finished)return;
+            if(finished||failureMessage!=null)return;
             try {
                 Path file=directory.resolve("screenshots").resolve(step.filename);
                 if(!Files.isRegularFile(file)||Files.size(file)<64)throw new IllegalStateException("Framebuffer image was not saved");
@@ -335,8 +354,40 @@ public final class VisualEvidence {
             result.addProperty("runtime","Configured packaged production JAR plus isolated evidence source set; loader file and hash checked at execution before screenshots");
             if(artifactIdentity!=null)result.add("loadedProductionArtifact",artifactIdentity.deepCopy());
             result.addProperty("expectedScreenshots",STEPS.size());result.addProperty("capturedScreenshots",captures.size());result.add("captures",captures.deepCopy());
+            result.add("clientState",clientState(net.minecraft.client.Minecraft.getInstance()));
+            result.add("clientTransitions",clientTransitions.deepCopy());
+            if(failureDiagnostic!=null)result.add("failureDiagnostic",failureDiagnostic.deepCopy());
             if(error!=null)result.addProperty("error",error);
             return result;
+        }
+        private static JsonObject clientState(net.minecraft.client.Minecraft mc) {
+            JsonObject state=new JsonObject();
+            state.addProperty("tick",totalTicks);state.addProperty("phase",phase);
+            state.addProperty("screen",mc.screen==null?"none":mc.screen.getClass().getName());
+            state.addProperty("screenTitle",mc.screen==null?"":mc.screen.getTitle().getString());
+            state.addProperty("overlay",mc.getOverlay()==null?"none":mc.getOverlay().getClass().getName());
+            state.addProperty("hasPlayer",mc.player!=null);state.addProperty("hasLevel",mc.level!=null);
+            state.addProperty("hasConnection",mc.getConnection()!=null);
+            return state;
+        }
+        private static void recordClientState(net.minecraft.client.Minecraft mc) {
+            JsonObject state=clientState(mc);
+            String key=phase+"|"+state.get("screen")+"|"+state.get("overlay")+"|"+state.get("hasPlayer")+"|"+state.get("hasLevel");
+            boolean changed=!key.equals(lastClientState);
+            if(!changed && totalTicks%200!=0)return;
+            lastClientState=key;
+            if(changed && clientTransitions.size()<128)clientTransitions.add(state.deepCopy());
+            System.out.println("STELLAR_VISUAL_CLIENT_STATE "+state);
+            // Persist transitions even if an external timeout kills the process before fail().
+            JsonObject diagnostic=new JsonObject();
+            diagnostic.addProperty("scope","Client startup and screen diagnostics only; not successful UI or mechanics evidence");
+            diagnostic.add("current",state);diagnostic.add("transitions",clientTransitions.deepCopy());
+            try {
+                Files.createDirectories(directory.resolve("diagnostics"));
+                Files.writeString(directory.resolve("diagnostics/client-state.json"),StellarConfig.GSON.toJson(diagnostic));
+            } catch(Exception ex) {
+                if(!diagnosticWriteWarned){diagnosticWriteWarned=true;System.err.println("STELLAR_VISUAL_DIAGNOSTIC_WRITE_FAILED "+ex);}
+            }
         }
         private static void writeManifest(String status,String error)throws Exception {
             Files.createDirectories(directory);Files.writeString(directory.resolve("manifest.json"),StellarConfig.GSON.toJson(manifest(status,error)));
@@ -347,9 +398,60 @@ public final class VisualEvidence {
             finished=true;System.out.println("STELLAR_VISUAL_COMPLETE screenshots="+captures.size());net.minecraft.client.Minecraft.getInstance().stop();
         }
         private static void fail(String message) {
-            if(finished)return;finished=true;renderCapture=false;
+            if(finished||failureMessage!=null)return;
+            failureMessage=message;renderCapture=false;
+            var mc=net.minecraft.client.Minecraft.getInstance();
+            if(directory==null)directory=mc.gameDirectory.toPath().resolve("stellar-evidence");
+            failureDiagnostic=clientState(mc);
+            failureDiagnostic.addProperty("scope","Failure framebuffer for troubleshooting only; excluded from successful mod screenshots and headless test evidence");
+            failureDiagnostic.addProperty("productionArtifactVerified",artifactIdentity!=null);
+            failureDiagnostic.addProperty("status","capture_pending");
+            failureDiagnostic.addProperty("failure",message);
+            diagnosticCapturePending=true;
+            failureDeadlineNanos=System.nanoTime()+10_000_000_000L;
+            phase="failure_capture";
             System.err.println("STELLAR_VISUAL_FAILED "+message);
             try{writeManifest("failed",message);}catch(Exception ignored){}
+            // The next real rendered frame is captured; stopping here would lose the async PNG write.
+        }
+        private static void captureFailure() {
+            diagnosticCapturePending=false;
+            var mc=net.minecraft.client.Minecraft.getInstance();
+            Path diagnosticDirectory=directory.resolve("diagnostics");
+            try {
+                Files.createDirectories(diagnosticDirectory);
+                Files.deleteIfExists(diagnosticDirectory.resolve("screenshots/failure.png"));
+                failureDiagnostic.add("framebufferState",clientState(mc));
+                failureDiagnostic.addProperty("width",mc.getWindow().getWidth());
+                failureDiagnostic.addProperty("height",mc.getWindow().getHeight());
+                failureDiagnostic.addProperty("guiScaleActual",mc.getWindow().getGuiScale());
+                failureDiagnostic.addProperty("status","saving");
+                net.minecraft.client.Screenshot.grab(diagnosticDirectory.toFile(),"failure.png",mc.getMainRenderTarget(),message->mc.execute(Client::savedFailure));
+            } catch(Exception ex) {
+                failureDiagnostic.addProperty("status","capture_failed");
+                failureDiagnostic.addProperty("captureError",ex.toString());
+                stopAfterFailure();
+            }
+        }
+        private static void savedFailure() {
+            if(finished)return;
+            try {
+                Path file=directory.resolve("diagnostics/screenshots/failure.png");
+                if(!Files.isRegularFile(file)||Files.size(file)<64)throw new IllegalStateException("Diagnostic framebuffer image was not saved");
+                failureDiagnostic.addProperty("status","captured");
+                failureDiagnostic.addProperty("file","diagnostics/screenshots/failure.png");
+                failureDiagnostic.addProperty("sha256",HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))));
+                System.err.println("STELLAR_VISUAL_FAILURE_FRAMEBUFFER "+failureDiagnostic);
+            } catch(Exception ex) {
+                failureDiagnostic.addProperty("status","capture_failed");
+                failureDiagnostic.addProperty("captureError",ex.toString());
+            }
+            stopAfterFailure();
+        }
+        private static void stopAfterFailure() {
+            if(finished)return;
+            finished=true;diagnosticCapturePending=false;phase="failed";
+            try{writeManifest("failed",failureMessage);}catch(Exception ex){System.err.println("STELLAR_VISUAL_FAILURE_MANIFEST_WRITE_FAILED "+ex);}
             net.minecraft.client.Minecraft.getInstance().stop();
         }
     }

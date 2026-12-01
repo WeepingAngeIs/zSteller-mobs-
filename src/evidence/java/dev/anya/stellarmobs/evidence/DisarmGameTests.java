@@ -1,8 +1,11 @@
 package dev.anya.stellarmobs.evidence;
 
 import com.mojang.authlib.GameProfile;
+import dev.anya.stellarmobs.core.StellarEngine;
+import dev.anya.stellarmobs.core.Trait;
 import dev.anya.stellarmobs.disarm.DisarmResult;
 import dev.anya.stellarmobs.disarm.DisarmService;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -12,14 +15,21 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -66,6 +76,67 @@ public final class DisarmGameTests {
 
     private static void fillMain(ServerPlayer player) {
         for (int i = 0; i < 36; i++) player.getInventory().items.set(i, new ItemStack(Items.COBBLESTONE, 64));
+    }
+
+    public static final class VanillaAttackRecorder implements AutoCloseable {
+        final ServerPlayer player;
+        final Mob target;
+        int attacks, acceptedHits;
+        VanillaAttackRecorder(ServerPlayer player, Mob target) {
+            this.player = player; this.target = target; NeoForge.EVENT_BUS.register(this);
+        }
+        @SubscribeEvent public void attack(AttackEntityEvent event) {
+            if (event.getEntity() == player && event.getTarget() == target) attacks++;
+        }
+        @SubscribeEvent public void damage(LivingDamageEvent.Post event) {
+            if (event.getEntity() == target && event.getSource().getDirectEntity() == player
+                    && event.getNewDamage() > 0) acceptedHits++;
+        }
+        @Override public void close() { NeoForge.EVENT_BUS.unregister(this); }
+    }
+
+    @GameTest(templateNamespace="stellarmobsevidence", template="empty", timeoutTicks=80)
+    public static void disarm_real_vanilla_attack_relocates_exact_stack_and_preserves_offhand(GameTestHelper helper) {
+        FakePlayer player = player(helper);
+        Mob target = EntityType.ZOMBIE.create(helper.getLevel());
+        check(helper, target != null, "Vanilla combat fixture could not create its zombie");
+        try (EngineGameTests.Rules rules = new EngineGameTests.Rules()) {
+            rules.c.trait(Trait.DISARM).chance = 1;
+            BlockPos position = helper.absolutePos(new BlockPos(4, 2, 4));
+            player.setPos(position.getX() + .5, position.getY(), position.getZ() + .5);
+            player.setOnGround(true); player.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(8);
+            target.setPos(player.getX(), player.getY(), player.getZ() + 2);
+            target.setNoAi(true); target.setNoGravity(true); target.setPersistenceRequired(); target.setTarget(player);
+            check(helper, helper.getLevel().addFreshEntity(target), "Vanilla combat target failed to join the server");
+            check(helper, StellarEngine.assign(target, List.of(Trait.DISARM)), "Vanilla combat fixture assignment failed");
+            // A non-damageable attacking stack lets this scenario compare every
+            // component unchanged, without conflating ordinary weapon wear with Disarm.
+            ItemStack original = new ItemStack(Items.STICK, 7);
+            original.set(DataComponents.CUSTOM_NAME, Component.literal("Synthetic exact attacking stack"));
+            original.set(DataComponents.CUSTOM_DATA, decoratedSword().get(DataComponents.CUSTOM_DATA));
+            ItemStack expected = original.copy();
+            ItemStack offhand = decoratedSword(); ItemStack expectedOffhand = offhand.copy();
+            player.setItemInHand(InteractionHand.MAIN_HAND, original);
+            player.setItemInHand(InteractionHand.OFF_HAND, offhand);
+            float health = target.getHealth();
+            try (VanillaAttackRecorder events = new VanillaAttackRecorder(player, target)) {
+                // Only the real vanilla attack drives AttackEntityEvent and damage
+                // handlers. No attack-memory, damage-handler, or Disarm call is injected.
+                player.attack(target);
+                check(helper, events.attacks == 1 && events.acceptedHits == 1 && target.getHealth() < health,
+                        "Vanilla attack did not traverse exactly one accepted damage event");
+                check(helper, player.getMainHandItem().isEmpty(), "Accepted vanilla hit did not trigger Disarm");
+                check(helper, player.getInventory().items.get(9) == original && ItemStack.matches(expected, original),
+                        "Vanilla combat Disarm changed the exact stack, count or components");
+                check(helper, matchingStacks(player, expected) == 1, "Vanilla combat duplicated or lost the attacking stack");
+                check(helper, player.getOffhandItem() == offhand && ItemStack.matches(expectedOffhand, offhand)
+                                && matchingStacks(player, expectedOffhand) == 1,
+                        "Vanilla combat changed the non-attacking offhand");
+            }
+        } finally {
+            target.discard(); StellarEngine.forget(player.getUUID()); DisarmService.forget(player.getUUID());
+        }
+        helper.succeed();
     }
 
     @GameTest(templateNamespace="stellarmobsevidence", template="empty", timeoutTicks=80)
