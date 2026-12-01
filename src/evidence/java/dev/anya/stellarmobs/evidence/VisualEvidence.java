@@ -236,7 +236,7 @@ public final class VisualEvidence {
         private static String lastClientState="",failureMessage;
         private static JsonObject failureDiagnostic;
         private static boolean diagnosticCapturePending=false,diagnosticWriteWarned=false;
-        private static long failureDeadlineNanos;
+        private static long failureDeadlineNanos,worldReadyNanos;
         private Client() { }
         public static void register() {
             clientReply=Client::reply;
@@ -265,12 +265,25 @@ public final class VisualEvidence {
                 return;
             }
             if(totalTicks>4800){fail("Visual harness timed out in "+phase);return;}
-            if(mc.player==null || mc.level==null)return;
+            if(mc.player==null || mc.level==null) {
+                if("waiting_world".equals(phase))worldReadyNanos=0L;
+                return;
+            }
+            if(mc.screen instanceof dev.anya.stellarmobs.client.StellarAdminScreen) {
+                // A screen opening/resizing can ignore the first mouse move. Alternate
+                // two real native positions on successive ticks, including async opens.
+                org.lwjgl.glfw.GLFW.glfwSetCursorPos(mc.getWindow().getWindow(),
+                        mc.getWindow().getScreenWidth()-3-(totalTicks&1),mc.getWindow().getScreenHeight()-3);
+            }
             // Fixed synthetic viewing pose. Normal client movement packets carry it
             // to the server; HUD selection still follows production targeting code.
             if(mc.screen==null){mc.player.setYRot(0);mc.player.setXRot(0);mc.player.yRotO=0;mc.player.xRotO=0;}
             if("waiting_world".equals(phase)) {
-                if(elapsed<80)return;
+                if(worldReadyNanos==0L) {
+                    worldReadyNanos=System.nanoTime();
+                    System.out.println("STELLAR_VISUAL_WORLD_WARMUP seconds=20; waiting for normal startup toasts to expire");
+                }
+                if(System.nanoTime()-worldReadyNanos<20_000_000_000L)return;
                 try{productionArtifact();}catch(RuntimeException ex){fail(ex.getMessage());return;}
                 mc.options.pauseOnLostFocus=false;mc.options.hideGui=false;
                 mc.options.tutorialStep=net.minecraft.client.tutorial.TutorialSteps.NONE;
@@ -302,7 +315,6 @@ public final class VisualEvidence {
                 if(step.stage!=null){phase="waiting_stage";PacketDistributor.sendToServer(new StageRequest(step.stage));}
                 else {phase="settling";settle=20;}
             }
-            if(mc.screen!=null)org.lwjgl.glfw.GLFW.glfwSetCursorPos(mc.getWindow().getWindow(),mc.getWindow().getScreenWidth()-4,mc.getWindow().getScreenHeight()-4);
             System.out.println("STELLAR_VISUAL_STEP "+step.filename+" "+step.scenario);
         }
         private static void present(dev.anya.stellarmobs.client.StellarAdminScreen screen) {
@@ -319,15 +331,17 @@ public final class VisualEvidence {
             Step step=STEPS.get(index);
             int frame=dev.anya.stellarmobs.client.StellarClient.frame();
             if(step.frame>=0 && frame!=step.frame)return;
-            renderCapture=false;phase="saving";elapsed=0;
             var mc=net.minecraft.client.Minecraft.getInstance();
+            JsonObject mouse=mouseState(mc);
+            if(step.tab!=null&&!mouse.get("parkedInMargin").getAsBoolean())return;
+            renderCapture=false;phase="saving";elapsed=0;
             try{
                 Files.createDirectories(directory);
                 Files.deleteIfExists(directory.resolve("screenshots").resolve(step.filename));
             }catch(Exception ex){fail(ex.toString());return;}
-            net.minecraft.client.Screenshot.grab(directory.toFile(),step.filename,mc.getMainRenderTarget(),message->mc.execute(()->saved(step,frame)));
+            net.minecraft.client.Screenshot.grab(directory.toFile(),step.filename,mc.getMainRenderTarget(),message->mc.execute(()->saved(step,frame,mouse)));
         }
-        private static void saved(Step step,int frame) {
+        private static void saved(Step step,int frame,JsonObject mouse) {
             if(finished||failureMessage!=null)return;
             try {
                 Path file=directory.resolve("screenshots").resolve(step.filename);
@@ -339,6 +353,7 @@ public final class VisualEvidence {
                 entry.addProperty("width",mc.getWindow().getWidth());entry.addProperty("height",mc.getWindow().getHeight());
                 entry.addProperty("guiWidth",mc.getWindow().getGuiScaledWidth());entry.addProperty("guiHeight",mc.getWindow().getGuiScaledHeight());
                 entry.addProperty("animationFrame",frame);entry.addProperty("screen",mc.screen==null?"in-game":mc.screen.getClass().getName());
+                entry.add("mouseAtCapture",mouse);
                 entry.addProperty("mechanicsScope",step.stage!=null&&step.stage.startsWith("fade_")?"synthetic real damage event; see server acknowledgement":"visual demonstration; not a headless test screenshot");
                 entry.add("serverScene",scene.deepCopy());captures.add(entry);writeManifest("running",null);next();
             } catch(Exception ex){fail(ex.toString());}
@@ -368,7 +383,17 @@ public final class VisualEvidence {
             state.addProperty("overlay",mc.getOverlay()==null?"none":mc.getOverlay().getClass().getName());
             state.addProperty("hasPlayer",mc.player!=null);state.addProperty("hasLevel",mc.level!=null);
             state.addProperty("hasConnection",mc.getConnection()!=null);
+            state.add("mouse",mouseState(mc));
             return state;
+        }
+        private static JsonObject mouseState(net.minecraft.client.Minecraft mc) {
+            double x=mc.mouseHandler.xpos(),y=mc.mouseHandler.ypos();
+            int w=mc.getWindow().getScreenWidth(),h=mc.getWindow().getScreenHeight();
+            JsonObject mouse=new JsonObject();mouse.addProperty("x",x);mouse.addProperty("y",y);
+            mouse.addProperty("guiX",x*mc.getWindow().getGuiScaledWidth()/Math.max(1,w));
+            mouse.addProperty("guiY",y*mc.getWindow().getGuiScaledHeight()/Math.max(1,h));
+            mouse.addProperty("parkedInMargin",x>=w-8&&x<w&&y>=h-8&&y<h);
+            return mouse;
         }
         private static void recordClientState(net.minecraft.client.Minecraft mc) {
             JsonObject state=clientState(mc);

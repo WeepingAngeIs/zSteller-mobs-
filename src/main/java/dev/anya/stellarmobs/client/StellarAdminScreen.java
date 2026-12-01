@@ -226,7 +226,12 @@ public final class StellarAdminScreen extends Screen {
         }
         return super.mouseScrolled(mouseX,mouseY,horizontal,vertical);
     }
+    @Override public void renderBackground(GuiGraphics g,int mouseX,int mouseY,float partialTick) {
+        // render() draws the vanilla backdrop before custom content. Screen.render()
+        // calls this hook again before its widgets; a second blur would blur our labels.
+    }
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partialTick) {
+        super.renderBackground(g,mouseX,mouseY,partialTick);
         g.fill(0,0,width,height,0xB40B1020);
         g.fillGradient(px,py,px+pw,py+ph,0xFF272137,0xFF171F31);
         g.fill(px,py,px+pw,py+2,0xFFF4B5D5);g.fill(px,py+ph-1,px+pw,py+ph,0xFF8CBECB);
