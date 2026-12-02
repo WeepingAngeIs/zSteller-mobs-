@@ -21,6 +21,26 @@ neoForge {
         stellarmobsevidence { sourceSet sourceSets.evidence }
     }
     runs {
+        storeItServer {
+            server()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/store-it-server')
+            programArgument '--nogui'
+            systemProperty 'stellarmobs.evidence.storeit', 'true'
+            systemProperty 'stellarmobs.evidence.storeit.boot', project.findProperty('storeItBoot') ?: '1'
+            jvmArgument '-Xmx2G'
+        }
+        storeItClient {
+            client()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/store-it-client-' + (project.findProperty('storeItBoot') ?: '1'))
+            systemProperty 'stellarmobs.evidence.storeit', 'true'
+            systemProperty 'stellarmobs.evidence.storeit.boot', project.findProperty('storeItBoot') ?: '1'
+            programArguments.addAll '--width', '1280', '--height', '960', '--username', 'StellarStoreIt', '--quickPlayMultiplayer', '127.0.0.1:25565'
+            jvmArgument '-Xmx2G'
+        }
         oneUpGameTestServer {
             type = 'gameTestServer'
             sourceSet = sourceSets.evidence
@@ -137,6 +157,7 @@ dependencies {
         evidenceRuntimeOnly files(tasks.named('jar'))
     }
     if(project.hasProperty('withOpac')) evidenceRuntimeOnly 'maven.modrinth:gF3BGWvG:yWmXD7GW'
+    if(project.hasProperty('storeItEvidenceJar')) evidenceRuntimeOnly files(project.property('storeItEvidenceJar'))
     if(project.hasProperty('legacyEvidenceJar')) evidenceRuntimeOnly files(project.property('legacyEvidenceJar'))
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testImplementation 'com.google.code.gson:gson:2.10.1'

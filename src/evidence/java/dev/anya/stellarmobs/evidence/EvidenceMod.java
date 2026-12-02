@@ -13,6 +13,11 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 public final class EvidenceMod {
     public EvidenceMod(IEventBus modBus) {
         NeoForge.EVENT_BUS.addListener(EvidenceMod::verifyProductionJar);
+        if (Boolean.getBoolean("stellarmobs.evidence.storeit")) {
+            StoreItEvidence.register(modBus);
+            if (FMLEnvironment.dist == Dist.CLIENT) StoreItClient.register();
+            return;
+        }
         if (Boolean.getBoolean("stellarmobs.evidence.oneup")) {
             OneUpEvidence.register(modBus);
             if (FMLEnvironment.dist == Dist.CLIENT) OneUpClient.register();

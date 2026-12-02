@@ -8,6 +8,69 @@ concurrency:
   group: stellar-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  store-it-conservation:
+    if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[store-it]') }}
+    name: Exact Store It item conservation and saved player inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ALSOFT_DRIVERS: 'null'
+      STELLAR_TEST_JAR_SHA256: 'be5011315ad96b222ba5e7480d9b48a4433aad433a480222a1fa7389e8ea3a69'
+      STELLAR_STORE_IT_SHA256: '7c4efed5b7cc3f93db029ba235d153366848fb33a3cf6b018dd7343281562912'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve exact passing test.3 without rebuilding or repeating 1UP
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 15590801467
+          run-id: 46853413554
+          github-token: ${{ github.token }}
+          path: baseline
+          merge-multiple: true
+      - name: Read the exact already-public approved Store It artifact
+        uses: actions/download-artifact@v4
+        with:
+          repository: WeepingAngeIs/zSortange
+          artifact-ids: 15274681386
+          run-id: 46172436835
+          github-token: ${{ github.token }}
+          path: baseline/store-it
+          merge-multiple: true
+      - name: Verify exact inputs before any runtime work
+        id: inputs
+        run: |
+          mkdir -p evidence-output
+          python3 ci/store-it-inputs.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Real client attacks, native item APIs, normal logout and new server JVM
+        id: client
+        timeout-minutes: 24
+        run: |
+          java -version 2> evidence-output/java-version.txt
+          bash ci/store-it-evidence.sh
+      - name: Require exact-byte runtime observations and original frames
+        if: always()
+        env:
+          STELLAR_OUTCOME_INPUTS: ${{ steps.inputs.outcome }}
+          STELLAR_OUTCOME_CLIENT: ${{ steps.client.outcome }}
+        run: python3 ci/store-it-manifest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stellar-store-it-evidence-${{ github.sha }}
+          path: evidence-output/
+          retention-days: 30
+          if-no-files-found: error
   one-up-focused:
     if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[one-up]') }}
     name: Opt-in 1UP, saved charge and original client frames
@@ -78,7 +141,7 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
   build-and-evidence:
-    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]'))) }}
+    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
