@@ -9,6 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-and-evidence:
+    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[editor-flow]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -71,5 +72,62 @@ jobs:
         with:
           name: stellar-mobs-test-jar-${{ github.sha }}
           path: build/libs/stellar-mobs-0.1.0-test.1.jar
+          retention-days: 30
+          if-no-files-found: error
+  editor-apply-reload:
+    if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[editor-flow]') }}
+    name: Exact JAR editor flow (${{ matrix.profile }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [standalone, opac033]
+    env:
+      STELLAR_TEST_JAR_SHA256: '924cb0ea761e2e8b2329052a7b187e6ea135f4fd91b1fa58b93576fe494dc9ad'
+      STELLAR_EDITOR_PROFILE: ${{ matrix.profile }}
+      STELLAR_BASELINE_RUN: '46576709888'
+      STELLAR_BASELINE_COMMIT: 'f73eef6be87abcad336e8b8515c2e21e64c9f791'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ALSOFT_DRIVERS: 'null'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Retrieve the exact delivered test.1 JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: stellar-mobs-test-jar-f73eef6be87abcad336e8b8515c2e21e64c9f791
+          run-id: 46576709888
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Verify original artifact bytes
+        run: |
+          mkdir -p evidence-output
+          echo "$STELLAR_TEST_JAR_SHA256  baseline/stellar-mobs-0.1.0-test.1.jar" | sha256sum --check
+          test "$(stat -c%s baseline/stellar-mobs-0.1.0-test.1.jar)" = '131877'
+          java -version 2> evidence-output/java-version.txt
+      - name: Real editor Apply and Reload on disposable dedicated server
+        id: editor
+        timeout-minutes: 19
+        run: bash ci/editor-flow-evidence.sh
+      - name: Record exact artifact and focused coverage
+        if: always()
+        env:
+          STELLAR_OUTCOME_EDITOR: ${{ steps.editor.outcome }}
+        run: python3 ci/editor-flow-manifest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stellar-editor-flow-${{ matrix.profile }}-${{ github.sha }}
+          path: evidence-output/
           retention-days: 30
           if-no-files-found: error

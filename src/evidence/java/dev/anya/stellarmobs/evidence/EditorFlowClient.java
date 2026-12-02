@@ -1,0 +1,811 @@
+package dev.anya.stellarmobs.evidence;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.anya.stellarmobs.client.StellarAdminScreen;
+import dev.anya.stellarmobs.config.StellarConfig;
+import dev.anya.stellarmobs.network.StellarNetwork;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.neoforged.neoforge.client.ClientHooks;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * Hosted-only interaction reproduction. The production JAR owns every editor
+ * widget, input responder, admin packet, validation, save and reload operation.
+ * This fixture dispatches public screen input events and observes their result.
+ * It never calls presentation helpers, widget setters, or ConfigStore.apply.
+ */
+public final class EditorFlowClient {
+    private static final String BASELINE_SHA = "924cb0ea761e2e8b2329052a7b187e6ea135f4fd91b1fa58b93576fe494dc9ad";
+    private static final String USER = "StellarEditor";
+    private static final long TOTAL_LIMIT_NANOS = 420_000_000_000L;
+    private static final Deque<Step> steps = new ArrayDeque<>();
+    private static final JsonArray events = new JsonArray();
+    private static final JsonArray captures = new JsonArray();
+    private static final JsonObject observations = new JsonObject();
+    private static final JsonObject results = new JsonObject();
+    private static Step current;
+    private static Path directory;
+    private static long startedNanos, worldReadyNanos;
+    private static int ticks;
+    private static boolean configured, finished, failurePending;
+    private static String phase = "waiting_world", failure;
+    private static long failureDeadline;
+    private static JsonObject failureDiagnostic;
+    private static boolean failureFramePending;
+    private static JsonObject identity, baseline, accepted, lastEditor, latestHud = new JsonObject();
+    private static JsonObject latestObservation, nonopBefore, rapidProbe, rapidAnchor;
+    private static long editorSerial, expectedRevision, lastEditorTick;
+    private static String pendingServerAction;
+    private static JsonObject serverReply;
+    private static long serverSerial;
+    private static boolean rapidArmed, rapidSubmitted, rapidTimedOut;
+    private static long rapidApplySerial, rapidApplyNanos;
+    private static int rapidApplyTick;
+    private static String rapidClassification;
+    private static int freshEntityId = -1;
+    private static Capture capture;
+    private static boolean captureWritten;
+    private static String lastState = "";
+
+    private record Capture(String filename, String scenario, long earliestNanos) { }
+    private static final class Step {
+        final String name;
+        final long timeoutNanos;
+        final Runnable start, finish;
+        final BooleanSupplier ready;
+        long started;
+        Step(String name, long timeoutMillis, Runnable start, BooleanSupplier ready, Runnable finish) {
+            this.name = name;
+            this.timeoutNanos = timeoutMillis * 1_000_000L;
+            this.start = start;
+            this.ready = ready;
+            this.finish = finish;
+        }
+    }
+
+    private EditorFlowClient() { }
+
+    public static void register() {
+        EditorFlowEvidence.clientResponse = EditorFlowClient::serverResponse;
+        NeoForge.EVENT_BUS.addListener(EditorFlowClient::tick);
+        NeoForge.EVENT_BUS.addListener(EditorFlowClient::render);
+    }
+
+    private static void tick(ClientTickEvent.Post ignored) {
+        if (finished || !Boolean.getBoolean("stellarmobs.evidence.editor")) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (directory == null) directory = mc.gameDirectory.toPath().resolve("stellar-editor-evidence");
+        if (startedNanos == 0L) startedNanos = System.nanoTime();
+        ticks++;
+        try {
+            recordState(mc);
+            if (failurePending) {
+                if (System.nanoTime() >= failureDeadline) {
+                    failureDiagnostic.addProperty("captureStatus", "timed_out");
+                    stopFailed();
+                }
+                return;
+            }
+            require(System.nanoTime() - startedNanos < TOTAL_LIMIT_NANOS, "Client interaction harness exceeded seven minutes in " + phase);
+            if (mc.player == null || mc.level == null) {
+                if (!configured) worldReadyNanos = 0L;
+                return;
+            }
+            if (mc.screen != null) {
+                // Native cursor events keep tooltips away from evidence. Two
+                // adjacent positions survive the first ignored event on open.
+                GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), mc.getWindow().getScreenWidth() - 3 - (ticks & 1), mc.getWindow().getScreenHeight() - 3);
+            } else {
+                mc.player.setYRot(0); mc.player.setXRot(0);
+                mc.player.yRotO = 0; mc.player.xRotO = 0;
+            }
+            if (!configured) {
+                if (worldReadyNanos == 0L) {
+                    worldReadyNanos = System.nanoTime();
+                    log("world_warmup", detail("seconds", 20));
+                }
+                if (System.nanoTime() - worldReadyNanos < 20_000_000_000L) return;
+                configure(mc);
+                configured = true;
+                plan();
+            }
+            if (current == null) {
+                if (steps.isEmpty()) { finish(); return; }
+                current = steps.removeFirst();
+                current.started = System.nanoTime();
+                phase = current.name;
+                log("step_started", detail("name", phase));
+                current.start.run();
+            }
+            require(System.nanoTime() - current.started <= current.timeoutNanos, "Step timed out: " + current.name);
+            if (current.ready.getAsBoolean()) {
+                current.finish.run();
+                log("step_completed", detail("name", current.name));
+                current = null;
+            }
+        } catch (Throwable ex) {
+            fail(ex.toString());
+        }
+    }
+
+    private static void configure(Minecraft mc) {
+        require(USER.equals(mc.player.getGameProfile().getName()), "Unexpected synthetic client identity");
+        identity = VisualEvidence.productionArtifact().deepCopy();
+        require(identity.get("matchedWorkflowJar").getAsBoolean(), "Production JAR does not match the workflow's exact test JAR");
+        try {
+            var source = StellarAdminScreen.class.getProtectionDomain().getCodeSource();
+            identity.addProperty("editorClassCodeSource", source == null ? "unavailable" : Objects.toString(source.getLocation()));
+        } catch (RuntimeException unavailable) { identity.addProperty("editorClassCodeSourceError", unavailable.toString()); }
+        if (!Boolean.getBoolean("stellarmobs.evidence.editor.expectFix"))
+            require(BASELINE_SHA.equals(identity.get("loadedJarSha256").getAsString()), "Baseline reproduction did not load the delivered JAR");
+        mc.options.pauseOnLostFocus = false;
+        mc.options.hideGui = false;
+        mc.options.tutorialStep = net.minecraft.client.tutorial.TutorialSteps.NONE;
+        mc.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.FULL);
+        mc.options.fov().set(70);
+        mc.options.guiScale().set(2);
+        mc.resizeDisplay();
+        require(Math.round(mc.getWindow().getGuiScale()) == 2, "GUI scale 2 was not available");
+        require(mc.getWindow().getWidth() == 1280 && mc.getWindow().getHeight() == 960, "Expected a 1280 by 960 framebuffer");
+        Consumer<String> productionEditor = StellarNetwork.editorHandler;
+        StellarNetwork.editorHandler = json -> {
+            JsonObject reply = null;
+            try {
+                reply = JsonParser.parseString(json).getAsJsonObject();
+                editorSerial++;
+                lastEditorTick = ticks;
+                lastEditor = reply.deepCopy();
+                log("production_editor_reply", sanitizedReply(reply));
+            } catch (RuntimeException ex) { fail("Could not observe production reply: " + ex); }
+            finally { productionEditor.accept(json); }
+            // The real consumer has rebuilt the actual editor before any rapid
+            // input is delivered. This is the only same-tick burst in the plan.
+            if (rapidArmed && !failurePending && reply != null) {
+                try {
+                    rapidArmed = false;
+                    requireConfigReply(reply, false, baselineChance(), expectedRevision, false);
+                    edit(true, "1.0");
+                    rapidApplySerial = editorSerial;
+                    rapidApplyTick = ticks;
+                    rapidApplyNanos = System.nanoTime();
+                    rapidSubmitted = true;
+                    click(button("Apply"));
+                    EditorFlowEvidence.request("snapshot:rapid_probe");
+                    log("rapid_apply_submitted", detail("replyToApplyClientTicks", ticks - lastEditorTick));
+                } catch (Throwable ex) { fail(ex.toString()); }
+            }
+        };
+        Consumer<String> productionHud = StellarNetwork.hudHandler;
+        StellarNetwork.hudHandler = json -> {
+            try { latestHud = JsonParser.parseString(json).getAsJsonObject(); }
+            catch (RuntimeException ex) { fail("Could not observe production HUD: " + ex); }
+            finally { productionHud.accept(json); }
+        };
+        log("loaded_production_artifact", identity.deepCopy());
+    }
+
+    private static void plan() {
+        snapshot("initial", observation -> {
+            require(observation.get("permissionLevel").getAsInt() == 2, "Initial operator level was not exactly 2");
+            baseline = observation.getAsJsonObject("active").deepCopy();
+            require(!baseline.get("enabled").getAsBoolean(), "Fresh delivered preset did not start with automatic spawn rules Off");
+            expectedRevision = baseline.get("revision").getAsLong();
+            accepted = baseline.deepCopy();
+            authoritative(observation, accepted);
+            results.addProperty("initialRevision", expectedRevision);
+        });
+        editor("open_with_k", EditorFlowClient::pressK, reply -> {
+            requireConfigReply(reply, false, baselineChance(), expectedRevision, false);
+            visible(false, baselineChance());
+        });
+        screenshot("01-initial.png", "Initial authorized editor opened by the production K shortcut; unmodified delivered preset");
+        action("stage_primary_edit", () -> { edit(true, "1.0"); visible(true, 1); });
+        screenshot("02-staged-on-one.png", "Actual button and EditBox input staged New spawn rules On and Spawn chance 1.0");
+        pace("primary_apply");
+        snapshot("before_primary_apply", observation -> authoritative(observation, accepted));
+        editor("primary_apply", () -> click(button("Apply")), reply -> {
+            requireConfigReply(reply, true, 1, expectedRevision + 1, true);
+            expectedRevision++;
+            accepted = reply.getAsJsonObject("config").deepCopy();
+            visible(true, 1);
+            results.addProperty("primarySaveAcknowledged", true);
+        });
+        snapshot("primary_saved", observation -> authoritative(observation, accepted));
+        screenshot("03-primary-saved.png", "Real Saved acknowledgment, incremented revision and On / 1.0 editor after Apply");
+        pace("primary_reload");
+        editor("primary_reload", EditorFlowClient::clickReload, reply -> {
+            requireConfigReply(reply, true, 1, expectedRevision, false);
+            visible(true, 1);
+        });
+        snapshot("primary_reloaded", observation -> {
+            authoritative(observation, accepted);
+            results.addProperty("pacedApplyReload", "passed");
+        });
+        screenshot("04-primary-reloaded.png", "Authoritative Reload preserved On / 1.0 and the saved revision");
+        action("close_before_fresh_spawn", () -> click(button("Close")));
+        action("summon_without_nbt", () -> {
+            require(Minecraft.getInstance().screen == null, "Editor did not close before the normal summon");
+            String command = "summon minecraft:zombie 0.5 65 6.5";
+            log("client_command", detail("command", command));
+            Minecraft.getInstance().player.connection.sendCommand(command);
+        });
+        delay("allow_normal_spawn", 600);
+        snapshot("fresh_spawn", EditorFlowClient::assertFreshSpawn);
+        step("wait_for_real_miniboss_hud", 12000, () -> { }, () -> latestHud.has("entityId") && latestHud.get("entityId").getAsInt() == freshEntityId && latestHud.getAsJsonArray("traits").size() > 0, () -> {
+            results.addProperty("freshSpawnWithoutRestart", "passed");
+            log("production_fresh_spawn_hud", latestHud.deepCopy());
+        });
+        screenshot("05-fresh-miniboss.png", "Actual newly summoned zombie received random assignment after Reload without a server restart; normal production HUD");
+
+        editor("reopen_for_baseline_restore", EditorFlowClient::pressK, reply -> requireConfigReply(reply, true, 1, expectedRevision, false));
+        restoreBaseline("before_rapid");
+        pace("rapid_reload");
+        step("rapid_reload_and_apply", 15000, () -> {
+            rapidProbe = null; rapidAnchor = null; rapidSubmitted = false; rapidTimedOut = false;
+            rapidArmed = true;
+            clickReload();
+            EditorFlowEvidence.request("snapshot:rapid_reload_anchor");
+        }, () -> rapidSubmitted && rapidProbe != null && rapidAnchor != null && rapidResolved(), () -> {
+            long anchorTick = rapidAnchor.get("tick").getAsLong();
+            long probeTick = rapidProbe.get("tick").getAsLong();
+            long anchorGameTime = rapidAnchor.get("gameTime").getAsLong();
+            long probeGameTime = rapidProbe.get("gameTime").getAsLong();
+            boolean throttleObserved = rapidAnchor.has("productionRequestDeadline") && rapidProbe.has("productionRequestDeadline")
+                    && rapidAnchor.has("productionThrottleReadOnly") && rapidAnchor.get("productionThrottleReadOnly").getAsBoolean()
+                    && rapidProbe.has("productionThrottleReadOnly") && rapidProbe.get("productionThrottleReadOnly").getAsBoolean();
+            long anchorDeadline = throttleObserved ? rapidAnchor.get("productionRequestDeadline").getAsLong() : -1;
+            long probeDeadline = throttleObserved ? rapidProbe.get("productionRequestDeadline").getAsLong() : -1;
+            if (rapidTimedOut) {
+                require(throttleObserved && anchorGameTime < anchorDeadline && probeGameTime < anchorDeadline && probeDeadline == anchorDeadline,
+                        "Unacknowledged rapid save observed, but its actual throttle window is inconclusive; no throttle cause will be claimed");
+                rapidClassification = "silent_throttle_timeout_reverted";
+                authoritative(rapidProbe, accepted);
+                require(button("Apply").active, "Production timeout did not re-enable Apply");
+            } else {
+                requireConfigReply(lastEditor, true, 1, expectedRevision + 1, true);
+                expectedRevision++;
+                accepted = lastEditor.getAsJsonObject("config").deepCopy();
+                rapidClassification = "acknowledged_and_retained";
+                authoritative(rapidProbe, accepted);
+            }
+            JsonObject rapid = new JsonObject();
+            rapid.addProperty("classification", rapidClassification);
+            rapid.addProperty("reloadPostRequestObserverTick", anchorTick);
+            rapid.addProperty("applyPostRequestObserverTick", probeTick);
+            rapid.addProperty("observedServerTickGap", probeTick - anchorTick);
+            rapid.addProperty("withinFiveObservedServerTicks", probeTick >= anchorTick && probeTick - anchorTick < 5);
+            rapid.addProperty("reloadObserverGameTime", anchorGameTime);
+            rapid.addProperty("applyObserverGameTime", probeGameTime);
+            rapid.addProperty("deadlineUpperBoundFromPostReloadObserver", anchorGameTime + 5);
+            rapid.addProperty("actualReloadRequestDeadline", anchorDeadline);
+            rapid.addProperty("actualApplyObserverDeadline", probeDeadline);
+            rapid.addProperty("productionThrottleReadOnly", throttleObserved);
+            rapid.addProperty("deadlineScope", "The isolated server observer reads StellarNetwork.requests without changing it. The independent upper bound uses a read-only world-gameTime observation queued after Reload.");
+            rapid.addProperty("productionTimeoutObserved", rapidTimedOut);
+            rapid.addProperty("humanInteractionPaceKnown", false);
+            results.add("rapidInteraction", rapid);
+            log("rapid_result", rapid.deepCopy());
+        });
+        screenshot("06-rapid-result.png", "Actual rapid Apply outcome; classification and precise timing are recorded separately from the paced sequence");
+        pace("rapid_resolution_reload");
+        editor("rapid_resolution_reload", EditorFlowClient::clickReload, reply -> {
+            requireConfigReply(reply, accepted.get("enabled").getAsBoolean(), accepted.get("spawnChance").getAsDouble(), expectedRevision, false);
+            visible(accepted.get("enabled").getAsBoolean(), accepted.get("spawnChance").getAsDouble());
+        });
+        snapshot("rapid_resolved", observation -> authoritative(observation, accepted));
+        screenshot("07-rapid-reloaded.png", "Real paced Reload after the rapid attempt; no optimistic local value is used as proof of persistence");
+
+        // Always restore through a real Apply, including when the rapid request
+        // was lost. No fixture request can change the production configuration.
+        restoreBaseline("before_permissions");
+        action("stage_draft_before_deop", () -> { edit(true, "1.0"); visible(true, 1); });
+        snapshot("nonop_before", observation -> {
+            authoritative(observation, accepted);
+            nonopBefore = observation.deepCopy();
+        });
+        server("deop", reply -> require(reply.getAsJsonObject("observation").get("permissionLevel").getAsInt() < 2, "Synthetic account was not de-opped"));
+        editor("nonop_actual_apply", () -> click(button("Apply")), reply -> {
+            permissionError(reply);
+            require(Minecraft.getInstance().screen instanceof StellarAdminScreen, "Permission denial unexpectedly removed the staged editor");
+            visible(true, 1);
+            results.addProperty("deoppedOpenEditorApplyDenied", true);
+        });
+        snapshot("nonop_after", EditorFlowClient::unchangedAfterDeop);
+        screenshot("08-nonop-apply-denied.png", "Actual Apply from a staged editor after operator permission was removed; production error and unchanged server state");
+        action("close_after_nonop_apply", () -> click(button("Close")));
+        editor("nonop_k_open", EditorFlowClient::pressK, reply -> {
+            permissionError(reply);
+            require(!(Minecraft.getInstance().screen instanceof StellarAdminScreen), "Non-operator K request opened an admin editor");
+            results.addProperty("nonopKeyOpenDenied", true);
+        });
+        snapshot("nonop_key_after", EditorFlowClient::unchangedAfterDeop);
+        screenshot("09-nonop-key-denied.png", "Normal K shortcut denied for the non-operator; actual production chat error and no admin editor");
+        server("finish", reply -> {
+            unchangedAfterDeop(reply.getAsJsonObject("observation"));
+            results.addProperty("permissionChecks", "passed");
+        });
+    }
+
+    private static void restoreBaseline(String label) {
+        action("stage_baseline_" + label, () -> edit(false, Double.toString(baselineChance())));
+        pace("baseline_apply_" + label);
+        editor("apply_baseline_" + label, () -> click(button("Apply")), reply -> {
+            requireConfigReply(reply, false, baselineChance(), expectedRevision + 1, true);
+            expectedRevision++;
+            accepted = reply.getAsJsonObject("config").deepCopy();
+        });
+        pace("baseline_reload_" + label);
+        editor("reload_baseline_" + label, EditorFlowClient::clickReload, reply -> {
+            requireConfigReply(reply, false, baselineChance(), expectedRevision, false);
+            visible(false, baselineChance());
+        });
+        snapshot("baseline_restored_" + label, observation -> authoritative(observation, accepted));
+    }
+
+    private static boolean rapidResolved() {
+        if (editorSerial > rapidApplySerial) return true;
+        if (ticks - rapidApplyTick > 225 && System.nanoTime() - rapidApplyNanos >= 11_000_000_000L) {
+            rapidTimedOut = true;
+            return true;
+        }
+        return false;
+    }
+
+    private static void assertFreshSpawn(JsonObject observation) {
+        authoritative(observation, accepted);
+        JsonObject control = observation.getAsJsonObject("existingControl");
+        require(control != null && control.get("unchanged").getAsBoolean() && !control.get("owned").getAsBoolean(), "Existing join-only mob was modified");
+        JsonArray spawned = observation.getAsJsonArray("spawnedMobs");
+        require(spawned != null, "Missing normal spawn observations");
+        JsonObject found = null;
+        for (JsonElement element : spawned) {
+            JsonObject mob = element.getAsJsonObject();
+            if ("minecraft:zombie".equals(mob.get("entityType").getAsString()) && mob.get("finalizeObserved").getAsBoolean() && mob.get("joinObserved").getAsBoolean() && "COMMAND".equals(mob.get("spawnType").getAsString())) {
+                require(mob.get("owned").getAsBoolean() && mob.getAsJsonArray("traits").size() > 0, "Normal fresh zombie did not receive Stellar assignment");
+                found = mob;
+            }
+        }
+        require(found != null, "No actual COMMAND FinalizeSpawn and join pair was observed");
+        freshEntityId = found.get("entityId").getAsInt();
+        results.add("freshSpawn", found.deepCopy());
+        results.addProperty("existingMobUnchanged", true);
+    }
+
+    private static void unchangedAfterDeop(JsonObject observation) {
+        authoritative(observation, accepted);
+        require(observation.get("permissionLevel").getAsInt() < 2, "Negative control regained operator permissions");
+        require(observation.getAsJsonObject("active").equals(nonopBefore.getAsJsonObject("active")), "Non-op request changed active configuration");
+        require(observation.getAsJsonObject("disk").get("sha256").equals(nonopBefore.getAsJsonObject("disk").get("sha256")), "Non-op request changed the saved preset file");
+    }
+
+    private static void authoritative(JsonObject observation, JsonObject expected) {
+        require(observation.getAsJsonObject("active").equals(expected), "Server active config differs from the genuine accepted editor snapshot");
+        JsonObject disk = observation.getAsJsonObject("disk");
+        require(disk != null && disk.get("exists").getAsBoolean() && disk.has("config") && disk.getAsJsonObject("config").equals(expected), "Persisted server preset differs from active/acknowledged rules");
+        require(observation.getAsJsonArray("validation").isEmpty(), "Server config no longer validates");
+        require(observation.get("safeguardsUnchanged").getAsBoolean(), "Unrelated safeguards changed");
+        require(onlyEditableChanges(expected), "Changes extended beyond enabled, spawnChance and revision");
+        JsonObject control = observation.getAsJsonObject("existingControl");
+        if (control != null) require(control.get("unchanged").getAsBoolean(), "Join-only control changed during the editor interaction");
+    }
+
+    private static boolean onlyEditableChanges(JsonObject value) {
+        JsonObject original = baseline.deepCopy(), currentValue = value.deepCopy();
+        for (String field : List.of("enabled", "spawnChance", "revision")) { original.remove(field); currentValue.remove(field); }
+        return original.equals(currentValue);
+    }
+
+    private static void requireConfigReply(JsonObject reply, boolean enabled, double chance, long revision, boolean saved) {
+        require(reply != null && !reply.has("error") && reply.has("config"), "Expected an authorized config reply: " + sanitizedReply(reply));
+        if (saved) require(reply.has("message") && reply.get("message").getAsString().startsWith("Saved."), "Apply did not receive a genuine Saved acknowledgment");
+        JsonObject config = reply.getAsJsonObject("config");
+        require(config.get("enabled").getAsBoolean() == enabled && close(config.get("spawnChance").getAsDouble(), chance), "Server reply did not retain the intended enabled/chance values");
+        require(config.get("revision").getAsLong() == revision, "Unexpected authoritative revision");
+        require(onlyEditableChanges(config), "Reply contains unrelated configuration changes");
+    }
+
+    private static void permissionError(JsonObject reply) {
+        require(reply != null && reply.has("error") && reply.get("error").getAsString().contains("permission level 2"), "Expected the actual production permission denial");
+        require(!reply.has("config"), "Permission denial exposed an authorized config snapshot");
+    }
+
+    private static double baselineChance() { return baseline.get("spawnChance").getAsDouble(); }
+    private static boolean close(double a, double b) { return Math.abs(a - b) < 1e-12; }
+
+    private static void serverResponse(String json) {
+        try {
+            JsonObject reply = JsonParser.parseString(json).getAsJsonObject();
+            String action = reply.get("action").getAsString();
+            require(reply.has("ok") && reply.get("ok").getAsBoolean() && reply.has("observation"), "Server observer failed: " + reply);
+            JsonObject observation = reply.getAsJsonObject("observation");
+            observations.add(action, observation.deepCopy());
+            latestObservation = observation.deepCopy();
+            JsonObject summary = new JsonObject();
+            summary.addProperty("action", action);
+            summary.addProperty("serverTick", observation.get("tick").getAsLong());
+            summary.addProperty("permissionLevel", observation.get("permissionLevel").getAsInt());
+            summary.add("config", smallConfig(observation.getAsJsonObject("active")));
+            summary.add("diskSha256", observation.getAsJsonObject("disk").get("sha256"));
+            log("server_observation", summary);
+            if (action.equals("snapshot:rapid_probe")) rapidProbe = observation.deepCopy();
+            if (action.equals("snapshot:rapid_reload_anchor")) rapidAnchor = observation.deepCopy();
+            if (action.equals(pendingServerAction)) { serverReply = reply.deepCopy(); serverSerial++; }
+        } catch (Throwable ex) { fail(ex.toString()); }
+    }
+
+    private static void editor(String name, Runnable input, Consumer<JsonObject> check) {
+        long[] before = new long[1];
+        step(name, 12000, () -> { before[0] = editorSerial; input.run(); }, () -> editorSerial > before[0], () -> check.accept(lastEditor));
+    }
+
+    private static void server(String action, Consumer<JsonObject> check) {
+        long[] before = new long[1];
+        step("server_" + action.replace(':', '_'), 12000, () -> {
+            before[0] = serverSerial;
+            pendingServerAction = action;
+            serverReply = null;
+            log("observer_request", detail("action", action));
+            EditorFlowEvidence.request(action);
+        }, () -> serverSerial > before[0] && serverReply != null, () -> {
+            check.accept(serverReply);
+            pendingServerAction = null;
+        });
+    }
+
+    private static void snapshot(String name, Consumer<JsonObject> check) {
+        server("snapshot:" + name, reply -> check.accept(reply.getAsJsonObject("observation")));
+    }
+
+    private static void pace(String name) {
+        long[] firstTick = {-1}, nextPoll = {0};
+        int[] attempt = {0};
+        String[] action = {null};
+        step("pace_" + name, 12000, () -> {
+            action[0] = "snapshot:pace_" + name + "_" + attempt[0]++;
+            EditorFlowEvidence.request(action[0]);
+        }, () -> {
+            if (!observations.has(action[0])) return false;
+            long serverTick = observations.getAsJsonObject(action[0]).get("tick").getAsLong();
+            if (firstTick[0] < 0) firstTick[0] = serverTick;
+            if (serverTick - firstTick[0] >= 8) return true;
+            if (nextPoll[0] == 0L) nextPoll[0] = System.nanoTime() + 250_000_000L;
+            if (System.nanoTime() >= nextPoll[0]) {
+                action[0] = "snapshot:pace_" + name + "_" + attempt[0]++;
+                nextPoll[0] = 0L;
+                EditorFlowEvidence.request(action[0]);
+            }
+            return false;
+        }, () -> {
+            JsonObject timing = new JsonObject();
+            timing.addProperty("operation", name);
+            timing.addProperty("startServerTick", firstTick[0]);
+            timing.addProperty("endServerTick", observations.getAsJsonObject(action[0]).get("tick").getAsLong());
+            timing.addProperty("minimumServerTicks", 8);
+            log("paced_request_window", timing);
+        });
+    }
+
+    private static void pressK() {
+        require(Minecraft.getInstance().screen == null, "Normal K path requires no open screen");
+        log("key_mapping_click", detail("key", "K; production registered mapping consumes this click"));
+        KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_K));
+    }
+
+    private static void clickReload() { click(button("Reload")); }
+
+    private static StellarAdminScreen editorScreen() {
+        require(Minecraft.getInstance().screen instanceof StellarAdminScreen, "Actual production admin screen is not open");
+        return (StellarAdminScreen) Minecraft.getInstance().screen;
+    }
+
+    private static List<AbstractWidget> widgets() {
+        List<AbstractWidget> list = new ArrayList<>();
+        for (var listener : editorScreen().children()) if (listener instanceof AbstractWidget widget) list.add(widget);
+        return list;
+    }
+
+    private static Button button(String title) {
+        return widgets().stream().filter(w -> w instanceof Button && w.getMessage().getString().equals(title)).map(w -> (Button) w).findFirst().orElseThrow(() -> new IllegalStateException("Missing visible button " + title));
+    }
+
+    private static EditBox chanceField() {
+        return widgets().stream().filter(w -> w instanceof EditBox && "Spawn chance".equals(w.getMessage().getString())).map(w -> (EditBox) w).findFirst().orElseThrow(() -> new IllegalStateException("World Spawn chance field is absent"));
+    }
+
+    private static Button spawnToggle() {
+        EditBox field = chanceField();
+        return widgets().stream().filter(w -> w instanceof Button && w.getY() == field.getY() && w.getX() < field.getX() && List.of("Off", "On").contains(w.getMessage().getString())).map(w -> (Button) w).findFirst().orElseThrow(() -> new IllegalStateException("New spawn rules button is absent from the World row"));
+    }
+
+    private static void edit(boolean enabled, String chance) {
+        Button toggle = spawnToggle();
+        if (!toggle.getMessage().getString().equals(enabled ? "On" : "Off")) click(toggle);
+        EditBox field = chanceField();
+        click(field);
+        key(GLFW.GLFW_KEY_HOME);
+        int length = field.getValue().length();
+        for (int i = 0; i < length; i++) key(GLFW.GLFW_KEY_DELETE);
+        require(field.getValue().isEmpty(), "Normal EditBox keystrokes did not clear its value");
+        for (char character : chance.toCharArray()) character(character);
+        require(field.getValue().equals(chance), "Normal character input did not reach the actual chance EditBox");
+        log("visible_draft", visibleState());
+    }
+
+    private static void visible(boolean enabled, double chance) {
+        require(spawnToggle().getMessage().getString().equals(enabled ? "On" : "Off"), "Visible New spawn rules value is incorrect");
+        require(close(Double.parseDouble(chanceField().getValue()), chance), "Visible Spawn chance value is incorrect");
+        log("visible_values_verified", visibleState());
+    }
+
+    private static void click(AbstractWidget widget) {
+        require(widget.active && widget.visible, "Cannot click a disabled or hidden widget: " + widget.getMessage().getString());
+        Screen screen = editorScreen();
+        double x = widget.getX() + widget.getWidth() / 2.0, y = widget.getY() + widget.getHeight() / 2.0;
+        JsonObject input = widgetState(widget);
+        input.addProperty("guiX", x); input.addProperty("guiY", y);
+        input.addProperty("dispatch", "Screen.mouseClicked/mouseReleased with the normal NeoForge screen hooks");
+        log("mouse_input", input);
+        screen.afterMouseAction();
+        boolean handled = ClientHooks.onScreenMouseClickedPre(screen, x, y, 0);
+        if (!handled) {
+            handled = screen.mouseClicked(x, y, 0);
+            handled = ClientHooks.onScreenMouseClickedPost(screen, x, y, 0, handled);
+        }
+        require(handled, "Actual screen did not handle the widget click");
+        if (Minecraft.getInstance().screen == screen) {
+            boolean released = ClientHooks.onScreenMouseReleasedPre(screen, x, y, 0);
+            if (!released) {
+                released = screen.mouseReleased(x, y, 0);
+                ClientHooks.onScreenMouseReleasedPost(screen, x, y, 0, released);
+            }
+        }
+    }
+
+    private static void key(int code) {
+        Screen screen = editorScreen();
+        log("key_input", detail("keyCode", code));
+        screen.afterKeyboardAction();
+        if (!ClientHooks.onScreenKeyPressedPre(screen, code, 0, 0) && !screen.keyPressed(code, 0, 0)) ClientHooks.onScreenKeyPressedPost(screen, code, 0, 0);
+        if (!ClientHooks.onScreenKeyReleasedPre(screen, code, 0, 0) && !screen.keyReleased(code, 0, 0)) ClientHooks.onScreenKeyReleasedPost(screen, code, 0, 0);
+    }
+
+    private static void character(char value) {
+        Screen screen = editorScreen();
+        log("character_input", detail("character", Character.toString(value)));
+        if (!ClientHooks.onScreenCharTypedPre(screen, value, 0) && !screen.charTyped(value, 0)) ClientHooks.onScreenCharTypedPost(screen, value, 0);
+    }
+
+    private static void screenshot(String filename, String scenario) {
+        step("capture_" + filename, 15000, () -> {
+            captureWritten = false;
+            capture = new Capture(filename, scenario, System.nanoTime() + 400_000_000L);
+        }, () -> captureWritten, () -> { });
+    }
+
+    private static void render(RenderFrameEvent.Post ignored) {
+        if (finished) return;
+        if (failurePending) { if (failureFramePending) failureFrame(); return; }
+        if (capture == null || System.nanoTime() < capture.earliestNanos) return;
+        Minecraft mc = Minecraft.getInstance();
+        JsonObject mouse = mouseState(mc);
+        if (mc.screen != null && !mouse.get("parkedInMargin").getAsBoolean()) return;
+        if (capture.filename.equals("05-fresh-miniboss.png") && (!latestHud.has("entityId")
+                || latestHud.get("entityId").getAsInt() != freshEntityId || latestHud.getAsJsonArray("traits").isEmpty())) return;
+        Capture pending = capture;
+        capture = null;
+        try {
+            Files.createDirectories(directory);
+            require(!Files.exists(directory.resolve("screenshots").resolve(pending.filename)), "Screenshot destination was not fresh");
+            JsonObject entry = new JsonObject();
+            entry.addProperty("file", "screenshots/" + pending.filename);
+            entry.addProperty("scenario", pending.scenario);
+            entry.addProperty("clientTick", ticks);
+            entry.addProperty("screen", mc.screen == null ? "in-game" : mc.screen.getClass().getName());
+            entry.addProperty("width", mc.getWindow().getWidth()); entry.addProperty("height", mc.getWindow().getHeight());
+            entry.addProperty("guiScaleActual", mc.getWindow().getGuiScale());
+            entry.addProperty("guiWidth", mc.getWindow().getGuiScaledWidth()); entry.addProperty("guiHeight", mc.getWindow().getGuiScaledHeight());
+            entry.add("mouseAtCapture", mouse);
+            entry.add("visibleWidgets", visibleState());
+            entry.add("latestProductionEditorReply", sanitizedReply(lastEditor));
+            entry.add("latestProductionHud", latestHud.deepCopy());
+            if (latestObservation != null) entry.add("latestServerObservation", latestObservation.deepCopy());
+            Screenshot.grab(directory.toFile(), pending.filename, mc.getMainRenderTarget(), message -> mc.execute(() -> {
+                if (finished || failurePending) return;
+                try {
+                    Path file = directory.resolve("screenshots").resolve(pending.filename);
+                    require(Files.isRegularFile(file) && Files.size(file) >= 64, "Original framebuffer was not saved");
+                    entry.addProperty("sha256", hash(Files.readAllBytes(file)));
+                    captures.add(entry);
+                    log("framebuffer_saved", detail("file", "screenshots/" + pending.filename));
+                    writeManifest("running", null);
+                    captureWritten = true;
+                } catch (Throwable ex) { fail(ex.toString()); }
+            }));
+        } catch (Throwable ex) { fail(ex.toString()); }
+    }
+
+    private static void action(String name, Runnable action) { step(name, 5000, action, () -> true, () -> { }); }
+    private static void delay(String name, long millis) {
+        long[] until = {0};
+        step(name, millis + 5000, () -> until[0] = System.nanoTime() + millis * 1_000_000L, () -> System.nanoTime() >= until[0], () -> { });
+    }
+    private static void step(String name, long timeoutMillis, Runnable start, BooleanSupplier ready, Runnable finish) { steps.addLast(new Step(name, timeoutMillis, start, ready, finish)); }
+    private static void require(boolean condition, String message) { if (!condition) throw new IllegalStateException(message); }
+
+    private static JsonObject detail(String key, String value) { JsonObject o = new JsonObject(); o.addProperty(key, value); return o; }
+    private static JsonObject detail(String key, Number value) { JsonObject o = new JsonObject(); o.addProperty(key, value); return o; }
+    private static JsonObject smallConfig(JsonObject config) {
+        JsonObject result = new JsonObject();
+        if (config != null) for (String key : List.of("enabled", "spawnChance", "revision")) if (config.has(key)) result.add(key, config.get(key));
+        return result;
+    }
+    private static JsonObject sanitizedReply(JsonObject reply) {
+        JsonObject result = new JsonObject();
+        result.addProperty("serial", editorSerial);
+        if (reply != null) {
+            for (String key : List.of("message", "error")) if (reply.has(key)) result.add(key, reply.get(key));
+            if (reply.has("config")) {
+                result.add("config", smallConfig(reply.getAsJsonObject("config")));
+                try { result.addProperty("configSha256", hash(StellarConfig.GSON.toJson(reply.get("config")).getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
+                catch (Exception ex) { throw new IllegalStateException(ex); }
+            }
+        }
+        return result;
+    }
+    private static JsonObject widgetState(AbstractWidget widget) {
+        JsonObject state = new JsonObject();
+        state.addProperty("class", widget.getClass().getSimpleName());
+        state.addProperty("text", widget.getMessage().getString());
+        state.addProperty("x", widget.getX()); state.addProperty("y", widget.getY());
+        state.addProperty("width", widget.getWidth()); state.addProperty("height", widget.getHeight());
+        state.addProperty("active", widget.active); state.addProperty("visible", widget.visible);
+        if (widget instanceof EditBox field) state.addProperty("value", field.getValue());
+        return state;
+    }
+    private static JsonObject visibleState() {
+        JsonObject state = new JsonObject();
+        Minecraft mc = Minecraft.getInstance();
+        state.addProperty("screen", mc.screen == null ? "in-game" : mc.screen.getClass().getName());
+        JsonArray visible = new JsonArray();
+        if (mc.screen instanceof StellarAdminScreen) for (AbstractWidget widget : widgets()) visible.add(widgetState(widget));
+        state.add("widgets", visible);
+        return state;
+    }
+    private static JsonObject mouseState(Minecraft mc) {
+        double x = mc.mouseHandler.xpos(), y = mc.mouseHandler.ypos();
+        int w = mc.getWindow().getScreenWidth(), h = mc.getWindow().getScreenHeight();
+        JsonObject state = new JsonObject();
+        state.addProperty("x", x); state.addProperty("y", y);
+        state.addProperty("parkedInMargin", x >= w - 8 && x < w && y >= h - 8 && y < h);
+        return state;
+    }
+    private static void recordState(Minecraft mc) {
+        String value = phase + "|" + (mc.screen == null ? "none" : mc.screen.getClass().getName()) + "|" + (mc.player != null) + "|" + (mc.level != null);
+        if (value.equals(lastState) && ticks % 200 != 0) return;
+        lastState = value;
+        JsonObject state = visibleState();
+        state.addProperty("hasPlayer", mc.player != null); state.addProperty("hasLevel", mc.level != null);
+        state.addProperty("overlay", mc.getOverlay() == null ? "none" : mc.getOverlay().getClass().getName());
+        log("client_state", state);
+    }
+    private static void log(String kind, JsonObject data) {
+        JsonObject event = new JsonObject();
+        event.addProperty("kind", kind); event.addProperty("phase", phase); event.addProperty("clientTick", ticks);
+        event.addProperty("elapsedMillis", startedNanos == 0 ? 0 : (System.nanoTime() - startedNanos) / 1_000_000L);
+        event.add("data", data);
+        events.add(event);
+        System.out.println("STELLAR_EDITOR_EVENT " + event);
+        try {
+            Files.createDirectories(directory);
+            Files.writeString(directory.resolve("events.jsonl"), event + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (Exception ex) { throw new IllegalStateException("Could not persist interaction event", ex); }
+    }
+    private static String hash(byte[] bytes) throws Exception { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
+    private static JsonObject manifest(String status, String error) {
+        JsonObject result = new JsonObject();
+        result.addProperty("status", status);
+        result.addProperty("scope", "Hosted real client and disposable dedicated-server editor interaction. Public production screen input handlers and registered K mapping; no direct config mutation or presentation helpers. Synthetic actors only.");
+        result.addProperty("minecraft", "1.21.1"); result.addProperty("neoforge", "21.1.249");
+        result.addProperty("javaVersion", System.getProperty("java.version"));
+        result.addProperty("githubRunId", Objects.toString(System.getenv("GITHUB_RUN_ID"), "unknown"));
+        result.addProperty("githubRunAttempt", Objects.toString(System.getenv("GITHUB_RUN_ATTEMPT"), "unknown"));
+        result.addProperty("fixtureCommit", Objects.toString(System.getenv("GITHUB_SHA"), "unknown"));
+        result.addProperty("profile", Objects.toString(System.getenv("STELLAR_EDITOR_PROFILE"), "missing"));
+        result.addProperty("comparisonRole", Boolean.getBoolean("stellarmobs.evidence.editor.expectFix") ? "candidate_fix" : "exact_delivered_baseline");
+        result.addProperty("deliveredBaselineJarSha256", BASELINE_SHA);
+        result.addProperty("testJarSha256", Objects.toString(System.getenv("STELLAR_TEST_JAR_SHA256"), "missing"));
+        if (identity != null) result.add("loadedProductionArtifact", identity.deepCopy());
+        result.addProperty("expectedScreenshots", 9); result.addProperty("capturedScreenshots", captures.size());
+        result.add("captures", captures.deepCopy()); result.add("results", results.deepCopy());
+        result.add("observations", observations.deepCopy()); result.addProperty("eventCount", events.size());
+        result.addProperty("eventsFile", "events.jsonl"); result.addProperty("phase", phase);
+        if (failureDiagnostic != null) result.add("failureDiagnostic", failureDiagnostic.deepCopy());
+        if (error != null) result.addProperty("error", error);
+        return result;
+    }
+    private static void writeManifest(String status, String error) throws Exception {
+        Files.createDirectories(directory);
+        Files.writeString(directory.resolve("manifest.json"), StellarConfig.GSON.toJson(manifest(status, error)));
+    }
+    private static void finish() {
+        try {
+            require(captures.size() == 9, "Screenshot sequence was incomplete");
+            require("passed".equals(results.get("pacedApplyReload").getAsString()) && "passed".equals(results.get("freshSpawnWithoutRestart").getAsString()) && "passed".equals(results.get("permissionChecks").getAsString()), "Required interaction results were incomplete");
+            require(rapidClassification != null, "Rapid interaction was not classified");
+            if (Boolean.getBoolean("stellarmobs.evidence.editor.expectFix")) require("acknowledged_and_retained".equals(rapidClassification), "Candidate still loses the rapid Apply request");
+            phase = "complete";
+            writeManifest("complete", null);
+            Files.writeString(directory.resolve("editor-complete.json"), StellarConfig.GSON.toJson(manifest("complete", null)));
+            finished = true;
+            System.out.println("STELLAR_EDITOR_COMPLETE screenshots=" + captures.size() + " paced=passed rapid=" + rapidClassification + " permissions=passed");
+            Minecraft.getInstance().stop();
+        } catch (Throwable ex) { fail(ex.toString()); }
+    }
+    private static void fail(String message) {
+        if (finished || failurePending) return;
+        failurePending = true; failure = message; capture = null;
+        Minecraft mc = Minecraft.getInstance();
+        if (directory == null) directory = mc.gameDirectory.toPath().resolve("stellar-editor-evidence");
+        failureDiagnostic = visibleState();
+        failureDiagnostic.addProperty("scope", "Diagnostic failure framebuffer only; not successful interaction evidence");
+        failureDiagnostic.addProperty("failurePhase", phase); failureDiagnostic.addProperty("failure", message);
+        failureDiagnostic.addProperty("captureStatus", "pending");
+        failureFramePending = true; failureDeadline = System.nanoTime() + 10_000_000_000L;
+        phase = "failure_capture";
+        System.err.println("STELLAR_EDITOR_FAILED " + message);
+        try { writeManifest("failed", message); } catch (Exception ignored) { }
+    }
+    private static void failureFrame() {
+        failureFramePending = false;
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            Path diagnostic = directory.resolve("diagnostics");
+            Files.createDirectories(diagnostic);
+            Screenshot.grab(diagnostic.toFile(), "failure.png", mc.getMainRenderTarget(), message -> mc.execute(() -> {
+                try {
+                    Path file = diagnostic.resolve("screenshots/failure.png");
+                    require(Files.isRegularFile(file) && Files.size(file) >= 64, "Failure framebuffer was not saved");
+                    failureDiagnostic.addProperty("captureStatus", "captured");
+                    failureDiagnostic.addProperty("file", "diagnostics/screenshots/failure.png");
+                    failureDiagnostic.addProperty("sha256", hash(Files.readAllBytes(file)));
+                } catch (Throwable ex) {
+                    failureDiagnostic.addProperty("captureStatus", "failed"); failureDiagnostic.addProperty("captureError", ex.toString());
+                }
+                stopFailed();
+            }));
+        } catch (Throwable ex) {
+            failureDiagnostic.addProperty("captureStatus", "failed"); failureDiagnostic.addProperty("captureError", ex.toString()); stopFailed();
+        }
+    }
+    private static void stopFailed() {
+        if (finished) return;
+        finished = true; phase = "failed";
+        try { writeManifest("failed", failure); } catch (Exception ex) { System.err.println("STELLAR_EDITOR_MANIFEST_FAILED " + ex); }
+        Minecraft.getInstance().stop();
+    }
+}

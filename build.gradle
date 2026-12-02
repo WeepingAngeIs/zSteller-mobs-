@@ -9,7 +9,8 @@ java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 repositories { mavenCentral(); maven { url='https://api.modrinth.com/maven' } }
 sourceSets {
     evidence {
-        compileClasspath += sourceSets.main.output
+        compileClasspath += project.hasProperty('stellarEvidenceJar')
+                ? files(project.property('stellarEvidenceJar')) : sourceSets.main.output
     }
 }
 neoForge {
@@ -57,11 +58,36 @@ neoForge {
             systemProperty 'stellarmobs.evidence', 'true'
             jvmArgument '-Xmx2G'
         }
+        editorFlowServer {
+            server()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/editor-server')
+            programArgument '--nogui'
+            systemProperty 'stellarmobs.evidence.editor', 'true'
+            jvmArgument '-Xmx2G'
+        }
+        editorFlowClient {
+            client()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/editor-client')
+            systemProperty 'stellarmobs.evidence.editor', 'true'
+            systemProperty 'stellarmobs.evidence.editor.expectFix', project.hasProperty('editorExpectFix') ? 'true' : 'false'
+            programArguments.addAll '--width', '1280', '--height', '960', '--username', 'StellarEditor', '--quickPlayMultiplayer', '127.0.0.1:25565'
+            jvmArgument '-Xmx2G'
+        }
     }
 }
 configurations { evidenceImplementation.extendsFrom implementation; evidenceRuntimeOnly.extendsFrom runtimeOnly }
 dependencies {
-    evidenceRuntimeOnly files(tasks.named('jar'))
+    // A focused regression must run the delivered bytes, not a rebuild bearing
+    // the same version. Only the separate evidence source set is loaded loose.
+    if (project.hasProperty('stellarEvidenceJar')) {
+        evidenceRuntimeOnly files(project.property('stellarEvidenceJar'))
+    } else {
+        evidenceRuntimeOnly files(tasks.named('jar'))
+    }
     if(project.hasProperty('withOpac')) evidenceRuntimeOnly 'maven.modrinth:gF3BGWvG:yWmXD7GW'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testImplementation 'com.google.code.gson:gson:2.10.1'
