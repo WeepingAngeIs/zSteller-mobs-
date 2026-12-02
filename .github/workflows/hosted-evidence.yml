@@ -40,6 +40,14 @@ jobs:
           github-token: ${{ github.token }}
           path: baseline/store-it
           merge-multiple: true
+      - name: Retain the already passed native API and first-transfer observations
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 15591392929
+          run-id: 46857644783
+          github-token: ${{ github.token }}
+          path: retained/store-it-first
+          merge-multiple: true
       - name: Verify exact inputs before any runtime work
         id: inputs
         run: |

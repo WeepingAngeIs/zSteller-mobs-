@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -36,8 +37,26 @@ for pin in pins:
         assert pin['modId'] in metadata and pin['version'] in metadata
         assert not any('/evidence/' in n for n in jar.namelist()), 'Production candidate contains fixture classes'
     pin['verified'] = True
+retained = Path('retained/store-it-first')
+server = json.loads((retained / 'store-it/boot-1/server/server-1.json').read_text())
+client = json.loads((retained / 'store-it/boot-1/client/client-1.json').read_text())
+assert server['metadata']['commit'] == '279438aa947db5bb9bfd4fc4b7b95f9385075952'
+assert server['metadata']['run'] == '46857644783' and not server['errors']
+assert server['metadata']['loadedProductionArtifact']['loadedJarSha256'] == pins[0]['sha256']
+assert server['metadata']['storeIt']['sha256'] == pins[1]['sha256']
+assert client['error'] == 'java.lang.IllegalStateException: Step timed out: capture_01-exact-backpack-in-slot9.png'
+assert len(server['checks']) == 9 and all(c['passed'] for c in server['checks'])
+assert server['lastState']['attacks'] == server['lastState']['acceptedHits'] == 1
+frames = [c for c in client['captures'] if not c['diagnosticOnly']]
+assert len(frames) == 1 and frames[0]['file'] == 'screenshots/00-native-backpack-contents.png'
+image = retained / 'store-it/boot-1/client' / frames[0]['file']
+assert hashlib.sha256(image.read_bytes()).hexdigest() == frames[0]['sha256']
+shutil.copytree(retained, out / 'retained-first', dirs_exist_ok=True)
 manifest = {'inputs': pins, 'fixtureCommit': os.environ['GITHUB_SHA'], 'fixtureRun': os.environ['GITHUB_RUN_ID'],
             'reuseWithoutProductionRebuild': True, 'dependencyRedistributed': False,
-            'previousOneUpAndEditorAndNaturalChecksRepeated': False}
+            'previousOneUpAndEditorAndNaturalChecksRepeated': False,
+            'retainedPartialRun': '46857644783', 'retainedPartialCommit': '279438aa947db5bb9bfd4fc4b7b95f9385075952',
+            'retainedPassingChecks': server['checks'], 'retainedOriginalFrames': frames,
+            'retainedRunOverallPassed': False, 'firstTransferAndNativeApiChecksRepeated': False}
 (out / 'store-it-inputs.json').write_text(json.dumps(manifest, indent=2) + '\n')
 print(json.dumps(manifest, indent=2))

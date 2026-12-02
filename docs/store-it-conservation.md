@@ -2,7 +2,7 @@
 
 ## Inputs and scope
 
-This focused fixture is prepared for standard free GitHub-hosted Actions in the already authorized Stellar branch. Runtime results are pending at preparation. It does not rebuild production or repeat 1UP, Apply/Reload, natural-spawn or legacy-coexistence checks.
+This focused fixture is prepared for standard free GitHub-hosted Actions in the already authorized Stellar branch. The first [run 46857644783](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46857644783), fixture `279438aa947db5bb9bfd4fc4b7b95f9385075952`, verified exact inputs and passed nine server controls, including one actual client attack transferring the exact native bag with all components, invalidation of the old handle, and successful reopening. One original native-container frame was saved. The run then failed because the screenshot helper waited for vanilla InventoryScreen to park its cursor in a margin; its diagnostic frame shows the expected bag in slot 9. That diagnostic is not relabeled as a passing capture. No full-inventory or restart pass is claimed from that run. The fixture-only correction records the actual cursor position without requiring it to move. The follow-up retains the first nine controls and original frame from artifact `15591392929` (ZIP SHA-256 `92e5d3758f43b5951eb11d5ac00c76f95f0ff3e124e1cc27ccf385d61ef1a167`) and runs only the unfinished full-inventory/restart/retry sequence. Both production JARs are unchanged. It does not rebuild production or repeat 1UP, Apply/Reload, natural-spawn or legacy-coexistence checks.
 
 | Input | Exact identity |
 | --- | --- |

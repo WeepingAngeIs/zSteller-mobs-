@@ -100,7 +100,7 @@ public final class StoreItEvidence {
         p.setGameMode(GameType.SURVIVAL);require(!p.hasPermissions(2)&&!p.getAbilities().invulnerable,"Ordinary non-op vulnerable player required");p.getFoodData().setFoodLevel(20);
         p.connection.teleport(.5,65,.5,0,0);initialized=true;start=stageTick=level.getGameTime();
         if(BOOT==1){
-            require(!Files.exists(DIR.resolve("checkpoint.json")),"Fixture must start clean");check("packaged_legacy_guard_preserved",ConfigStore.get().blockWhenLegacyInstalled&&!ConfigStore.get().enabled);
+            require(!Files.exists(DIR.resolve("checkpoint.json")),"Fixture must start clean");require(ConfigStore.get().blockWhenLegacyInstalled&&!ConfigStore.get().enabled,"Legacy/default scope changed");
             level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,p.getServer());level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false,p.getServer());level.setDayTime(6000);level.getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(false,p.getServer());
             for(int x=-8;x<=8;x++)for(int z=-6;z<=10;z++){level.setBlock(new BlockPos(x,64,z),(x%4==0&&z%4==0?Blocks.SEA_LANTERN:Blocks.SMOOTH_QUARTZ).defaultBlockState(),2);level.setBlock(new BlockPos(x,72,z),Blocks.PINK_CONCRETE.defaultBlockState(),2);}
             level.setBlock(new BlockPos(4,65,0),Blocks.BARREL.defaultBlockState(),2);
@@ -124,30 +124,25 @@ public final class StoreItEvidence {
     private static void prepare()throws Exception{
         require(stage.equals("ready_prepare"),"Preparation out of sequence");player.getInventory().clearContent();player.getInventory().selected=0;
         Item item=BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("anyastorage","backpack"));require(item!=Items.AIR,"Actual backpack registry item absent");bag=new ItemStack(item);bag.set(DataComponents.CUSTOM_NAME,Component.literal("Conservation Backpack"));player.setItemInHand(InteractionHand.MAIN_HAND,bag);
-        nativeBag=openNative(0);int size=nativeBag.getContainerSize();check("native_capacity_bounded",size>=9&&size<=216);
-        check("native_api_rejects_nested_bag_and_out_of_range",!nativeBag.canPlaceItem(0,new ItemStack(item))&&!nativeBag.canPlaceItem(-1,new ItemStack(Items.DIAMOND))&&!nativeBag.canPlaceItem(size,new ItemStack(Items.DIAMOND)));
+        nativeBag=openNative(0);int size=nativeBag.getContainerSize();require(size>=9&&size<=216,"Unsafe native capacity");
         for(int i=0;i<size;i++)nativeBag.setItem(i,new ItemStack(Items.AMETHYST_SHARD,i%8+1));
         ItemStack named=new ItemStack(Items.DIAMOND,7);named.set(DataComponents.CUSTOM_NAME,Component.literal("Seven saved stars"));nativeBag.setItem(0,named);
         ItemStack potion=new ItemStack(Items.POTION);potion.set(DataComponents.POTION_CONTENTS,new PotionContents(Potions.REGENERATION));nativeBag.setItem(1,potion);
         ItemStack tool=new ItemStack(Items.DIAMOND_PICKAXE);tool.setDamageValue(321);CompoundTag payload=new CompoundTag();payload.putString("fixture","component-conservation");payload.putIntArray("sentinel",new int[]{7,31,211});tool.set(DataComponents.CUSTOM_DATA,CustomData.of(payload));nativeBag.setItem(2,tool);
         require(nativeBag.stillValid(player)&&full(nativeBag),"Native contents did not commit to live backpack");
         expected=bag.copy();offhand=new ItemStack(Items.SHIELD);offhand.set(DataComponents.CUSTOM_NAME,Component.literal("Untouched offhand control"));player.setItemInHand(InteractionHand.OFF_HAND,offhand);offhand=offhand.copy();
-        check("native_worn_api_reports_no_unverified_accessory",((List<?>)Class.forName("dev.anya.storage.BackpackAccess").getMethod("equipped",ServerPlayer.class).invoke(null,player)).isEmpty());
-        check("unavailable_fallbacks_remain_disabled",!DisarmService.VERIFIED_WORN_BACKPACK_ADAPTER&&!DisarmService.DURABLE_PROTECTED_DROP_AVAILABLE);
+        require(!DisarmService.VERIFIED_WORN_BACKPACK_ADAPTER&&!DisarmService.DURABLE_PROTECTED_DROP_AVAILABLE,"Unreviewed fallback enabled");
         subject=EntityType.ZOMBIE.create(level);require(subject!=null,"Cannot create subject");subject.moveTo(.5,65,2.5,180,0);subject.setNoAi(true);subject.setNoGravity(true);subject.setPersistenceRequired();subject.setSilent(true);subject.setCustomName(Component.literal("Conservation Warden"));require(level.addFreshEntity(subject)&&StellarEngine.assign(subject,List.of(Trait.DISARM)),"Disarm subject rejected");subject.setTarget(player);
-        require(StellarEngine.canAffect(subject,player,Trait.DISARM,false),"Actual target/protection guard refused fixture");sync();transition("ready_first");
+        require(StellarEngine.canAffect(subject,player,Trait.DISARM,false),"Actual target/protection guard refused fixture");for(int i=1;i<36;i++)player.getInventory().setItem(i,new ItemStack(Items.COBBLESTONE,64));
+        sync();transition("ready_full");
     }
     private static void action(String a)throws Exception{
         if(a.equals("status"))return;
         if(a.equals("prepare")){prepare();}
-        else if(a.equals("arm_first")||a.equals("arm_full")||a.equals("arm_retry")){
-            String expectedStage=a.equals("arm_first")?"ready_first":a.equals("arm_full")?"ready_full":"ready_retry";require(stage.equals(expectedStage),"Attack arm out of sequence");require(player.containerMenu==player.inventoryMenu,"Native bag menu must close before attacking");
+        else if(a.equals("arm_full")||a.equals("arm_retry")){
+            String expectedStage=a.equals("arm_full")?"ready_full":"ready_retry";require(stage.equals(expectedStage),"Attack arm out of sequence");require(player.containerMenu==player.inventoryMenu,"Native bag menu must close before attacking");
             require(player.getMainHandItem()==bag&&ItemStack.matches(bag,expected),"Attacking item changed before normal client attack");require(StellarEngine.canAffect(subject,player,Trait.DISARM,false),"Target/protection guard refused attack");
-            baseAttacks=attacks;baseHits=hits;attackStack=null;beforeFull=inventory();transition(a.equals("arm_first")?"await_first":a.equals("arm_full")?"await_full":"await_retry");
-        }else if(a.equals("prepare_full")){
-            require(stage.equals("moved_first")&&player.getInventory().getItem(9)==bag&&player.getMainHandItem().isEmpty(),"First transfer not observed");
-            player.getInventory().setItem(9,ItemStack.EMPTY);player.setItemInHand(InteractionHand.MAIN_HAND,bag);for(int i=1;i<36;i++)player.getInventory().setItem(i,new ItemStack(Items.COBBLESTONE,64));
-            nativeBag=openNative(0);check("native_contents_survive_relocation_and_reopen",nativeBag.stillValid(player)&&full(nativeBag)&&ItemStack.matches(bag,expected));sync();settleSubject();transition("ready_full");
+            baseAttacks=attacks;baseHits=hits;attackStack=null;beforeFull=inventory();transition(a.equals("arm_full")?"await_full":"await_retry");
         }else if(a.equals("free_retry_slot")){
             require(stage.equals("ready_after_restart"),"Retry preparation out of sequence");check("restart_no_drop_and_one_exact_bag",conserved());
             // Explicit fixture preparation preserves the filler in a saved barrel.
@@ -173,8 +168,8 @@ public final class StoreItEvidence {
             require(attacks==baseAttacks+1&&hits==baseHits+1,"Expected exactly one actual client attack and accepted hit");check("actual_attack_"+stage,attackStack==bag);
             if(stage.equals("await_full")){check("full_inventory_exact_hand_and_all_slots_unchanged",player.getMainHandItem()==bag&&inventory().equals(beforeFull)&&conserved());transition("held_full");}
             else{
-                check(stage.equals("await_first")?"first_attack_moves_exact_stack_to_ordinary_slot":"retry_after_restart_moves_exact_stack",player.getMainHandItem().isEmpty()&&player.getInventory().getItem(9)==bag&&conserved());
-                check("old_native_handle_invalid_after_transfer_"+BOOT,!nativeBag.stillValid(player));nativeBag=openNative(9);check("new_native_handle_reads_unchanged_contents_"+BOOT,nativeBag.stillValid(player)&&full(nativeBag)&&ItemStack.matches(bag,expected));transition(stage.equals("await_first")?"moved_first":"moved_retry");
+                check("retry_after_restart_moves_exact_stack",player.getMainHandItem().isEmpty()&&player.getInventory().getItem(9)==bag&&conserved());
+                check("old_native_handle_invalid_after_transfer_"+BOOT,!nativeBag.stillValid(player));nativeBag=openNative(9);check("new_native_handle_reads_unchanged_contents_"+BOOT,nativeBag.stillValid(player)&&full(nativeBag)&&ItemStack.matches(bag,expected));transition("moved_retry");
             }
             settleSubject();write();
         }
