@@ -1,4 +1,6 @@
-# Verification status — hosted candidate verified
+# Verification status — original test.1 hosted baseline
+
+The later **test.2 Apply → Reload correction** passed its focused hosted client/server checks in [run 46811157201](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46811157201). See [the focused report](editor-apply-reload.md) for its exact JAR, source commit, reproduced baseline defect and coverage. The broader results below belong to test.1 and have not been relabeled as new test.2 passes.
 
 Review date: **2026-11-30 (UTC−6)**.
 
