@@ -1,5 +1,9 @@
 # Admin editor: clear world margins
 
+The separate [test.7 compact-banner follow-up](editor-banner.md) fixes the two
+informational captions that truncate in these retained test.6 captures. Its one
+compact session does not repeat or replace this passing matrix.
+
 ## Verified test.6 result
 
 **Passed** in existing [run 46947059970, attempt 1](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46947059970),

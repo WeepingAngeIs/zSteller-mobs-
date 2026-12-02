@@ -1,5 +1,62 @@
 # Compact informational banners
 
+## Verified result
+
+**Passed** in [run 46985598570, attempt 1](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46985598570),
+[focused job 143838324591](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46985598570/job/143838324591),
+from exact source/fixture commit `401e9ea856f76876bb1ec240996140aac5c3d327`.
+The eight other jobs were skipped. The passed test.6 matrix was not rerun.
+
+- [Candidate artifact 15663125373](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46985598570/artifacts/15663125373):
+  `stellar-mobs-0.1.0-test.7.jar`, **142,368 bytes**, SHA-256
+  `79cf5657cc147433eba8eca2b9badf571cefcacb5b924229b307cf3614ae2e4b`.
+- [Original evidence artifact 15661409478](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46985598570/artifacts/15661409478):
+  ZIP **960,801 bytes**, SHA-256
+  `a214345722a857f8d2a532900f1c8439b85c08c9c49c8b7b265dfe313a88a26d`.
+- Downloaded archive hashes, raw JAR hash and all four original PNG hashes were
+  checked. The JAR matches the build report and both actually loaded client/server
+  artifacts. Runtime: Minecraft **1.21.1**, NeoForge **21.1.249**, Java
+  **21.0.13.1+2-LTS**, Eclipse Adoptium; standalone approved fixture.
+
+The manifest reports `EDITOR_COMPACT_BANNER_PASSED`, no validation failures,
+**four original 1280×960 captures**, **three passing side-strip pixel comparisons**
+and **five server snapshots**. All four original frames were visually reviewed.
+Both complete banners appear as two readable lines, including the previously
+missing endings `enabling` and `rules`. The first setting labels start at GUI
+y=97, three pixels below the caption's y=94 lower boundary. The panel remains
+280×192 at (20,24) in the 320×240 GUI, with 30% of the window outside it. All
+observed controls fit within the panel without overlap, and the footer is clear.
+
+The actual K request, tab clicks, next-page arrow, mouse wheel, EditBox typing,
+Reload and Close succeeded. A locally staged spawn-chance value of 0.5 was never
+submitted; native Reload restored the actual server snapshot. Across all five
+server observations, revision stayed **0**, active rules matched saved JSON,
+the legacy safeguard and existing mob control were unchanged, and disk SHA-256
+stayed `07f98c69280c7b419d65e9126473f52500a2868763342a1bf0e9ec582e0d02fe`.
+No Apply/save or new non-op scenario was run.
+
+Each pixel comparison used 30,720 untouched side-strip pixels against the same
+session's world reference. All compared pixels were within four RGB levels;
+the largest mean absolute RGB error was 0.03277. The prior strict gates were
+retained. These are observations of exposed world strips, not an assertion that
+every world pixel stays identical across time or separate fixture runs.
+
+Original files under `editor/client/screenshots/`:
+
+| File | SHA-256 |
+| --- | --- |
+| `banner-00-world.png` | `a0d5d9cc7d6eb79a5bc80b60acae100ee90b28c4fce2d85dd1dace32b90432a0` |
+| `banner-01-world-warning.png` | `a291201c490ac4f081d219b3c26bfe69c2156c70b77aba582333294d6792165b` |
+| `banner-02-visuals-info.png` | `90a41385ed9eaa01400d160d2f054ccb068a9e81361674a129faf7cb03531601` |
+| `banner-03-native-reloaded.png` | `43dad239e1e3ce9d066225e34250dccf4dcd4a2165d9f874f3b249af7581872b` |
+
+The byte comparison against exact test.6 passed. Changed archive entries are the
+main editor class, the two version metadata entries, and the nested button class's
+source line numbers only. All other entries, including gameplay/network/config,
+Disarm/Store It, persistence, presets, HUD and assets, are byte-identical.
+Production contains no evidence fixture. Remaining scope limits are below;
+this pass does not establish full-pack parity or authorize cutover.
+
 ## Confirmed retained defect
 
 Exact test.6 source `c1ba3de937723a314a0590b353859cceafbe6fc1` passed its
@@ -21,7 +78,7 @@ active/queued workflow run or open issue assignment.
 
 ## Narrow candidate
 
-Prepared **test.7** replaces those two one-line truncation calls with native word
+Verified **test.7** replaces those two one-line truncation calls with native word
 wrapping. The first field starts three GUI pixels below the full caption height.
 Panel size, world margins, footer, control behavior and wording are unchanged;
 the World provenance hover follows the caption's complete height. There are no
@@ -50,7 +107,7 @@ then discards the unsubmitted draft with native Reload and closes the screen.
 The server observer must retain the same revision, active rules, saved JSON,
 legacy safeguard and existing mob control throughout. No Apply is submitted.
 
-The four planned original frames are `banner-00-world.png`,
+The four original frames are `banner-00-world.png`,
 `banner-01-world-warning.png`, `banner-02-visuals-info.png` and
 `banner-03-native-reloaded.png`. Read-only font and field-bound observations
 check that the full text wraps into two lines without overlapping labels; actual
@@ -63,7 +120,7 @@ play session, full-pack test or headless GameTest run. Normal-scale, non-op,
 Apply/save, compact help, gameplay, Store It and restart matrices retain their
 previous evidence and are not repeated. No installation or cutover is authorized.
 
-## Result
+## Packaging failure retained as history
 
 The first [run 46985090692](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46985090692),
 source `37d987422808ebf1c06b0c41abbadd6c6e044fde`, compiled the production
@@ -76,6 +133,5 @@ and the evidence mod's dependency upper bound to include test.7. The exact
 version and byte-identity gates remain unchanged; this is a diagnosed packaging
 correction, not a blind retry or a repeated passing matrix.
 
-Hosted packaging and the single rendered check are pending. This prepared source
-is not yet a verified JAR. Results must identify the exact source, JAR digest,
-run, original captures and any remaining coverage limits.
+The corrected package and completed rendered check are identified above. The
+failed packaging attempt remains failed and contributes no runtime coverage.

@@ -12,6 +12,9 @@ concurrency checking. A denied response never opens the screen.
 The verified test.6 editor removes the full-screen backdrop and keeps clear world
 margins around its bounded panel. The exact change, retained evidence and hosted
 verification status are recorded in [the world-visibility audit](editor-world-visibility.md).
+The test.7 follow-up wraps the World/Visuals informational captions and places
+their first setting label below the complete text, retaining the same panel
+size, world margins and footer. See [compact banner evidence](editor-banner.md).
 
 - **World:** automatic-spawn enable, global and nested chances, trait counts,
   health/damage caps, health factor, active/effect budgets, player-built golems,
@@ -79,6 +82,14 @@ and `ClientPlayerNetworkEvent` source. No legacy mod UI or artwork was copied.
 
 ## Reviewed hosted captures
 
+Test.7 source `401e9ea856f76876bb1ec240996140aac5c3d327` passed one compact
+banner/native-input session in [run 46985598570](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46985598570).
+All four original frames were reviewed: a world reference, full World warning,
+full Visuals information and the native Reload result. Both captions wrap into
+two complete lines without covering field labels or footer controls; 30% of the
+window remains outside the panel. Server rules and saved JSON remain unchanged.
+The broader test.6 matrix below is retained without being repeated.
+
 Exact test.6 source `c1ba3de937723a314a0590b353859cceafbe6fc1` passed the focused
 world-visibility and native editor flow in
 [run 46947059970](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46947059970).
@@ -86,8 +97,9 @@ All 17 original frames were reviewed: all five tabs at scales 2 and 4, two
 untouched world references, two intentional wrapped-help hovers, two native
 Reload results and the compact non-op denial. The world remains unblurred around
 the bounded panel, captured field labels are readable, and footer controls stay
-separate. Compact browser fields use one column. Long information banners still
-truncate, and not every individual field page has its own capture. The exact
+separate. Compact browser fields use one column. Long information banners
+truncate in those test.6 images (fixed in test.7 above), and not every individual
+field page has its own capture. The exact
 JAR hash, original filenames, strict pixel comparisons, permission checks and
 limits are in the [world-visibility report](editor-world-visibility.md).
 Gameplay/network/config/HUD/assets retain exact test.4 bytes; this UI check does
