@@ -36,4 +36,31 @@ This case does not prove other ineligible causes, malformed payload recovery, ar
 
 ## Exact result
 
-Pending the new hosted run. This document describes the prepared check, not a passing result.
+**Passed on the unchanged test.4 candidate:** [run 46934898623](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46934898623), [job 143653748684](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46934898623/job/143653748684), attempt 1, fixture commit [`80f565e843fb858c9f8954e180fb88ea6a659710`](https://github.com/WeepingAngeIs/zSteller-mobs-/commit/80f565e843fb858c9f8954e180fb88ea6a659710). The only selected job completed on standard GitHub-hosted `ubuntu-24.04`; the other six jobs were skipped. No additional run or production correction was needed.
+
+The exact [candidate artifact 15596059896](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46867854508/artifacts/15596059896) remains the 142,180-byte JAR and source commit recorded above. Both clients and both dedicated-server processes verified its SHA-256, Minecraft 1.21.1, NeoForge 21.1.249, Java 21, and all three exact dependency hashes. The observed Java runtime was `21.0.13.1+2-LTS`.
+
+The new [original evidence artifact 15637495591](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46934898623/artifacts/15637495591) is **857,220 bytes**, ZIP SHA-256 `ab8bf9dfa2c6de880ac8e88e6ff8125b24165425541af629bba900b32978a938`. Its manifest reports `EXACT_TEST4_INELIGIBLE_WORN_IDENTITY_PASSED`, **32 passing server observations**, **four original client frames**, and no validation failures. The downloaded ZIP and each screenshot were hash-verified and the four frames visually inspected.
+
+Observed before and after reload:
+
+- One real client attack produced one accepted damage hit and advanced the production Disarm cooldown in each boot.
+- Exactly one physical worn source was found. Its 27-slot bag had **26 eligible empty slots**, the ordinary inventory was full, native backpacks were enabled and the selected source slot was unprotected. The native uniqueness check returned false because the worn and carried bag IDs matched.
+- The exact attacking-hand reference and all seven diamonds, their custom name/lore/glint/data, all 41 player slots, both complete bag stacks, five named amethysts, three named gold ingots and the offhand shield remained unchanged. No item entity was created nearby.
+- The real native **B** key remained conflict-free; no rebinding was necessary. Its handler produced the actual duplicate-backpack-identity warning and kept the menu closed without changing any contents.
+- Normal logout, save and process exit succeeded. The new server JVM changed PID **3753 → 4491** and nonce. The complete inventory, both bags and contents, native source preference and Stellar configuration matched the checkpoint. A second attack and native key attempt were safely refused in that reloaded state.
+
+The observed native guard and production code identify `BackpackAccess.unique(owner, wornStack) == false` as the refusal condition. `BACKPACK_RULE` remains a source-based inference; this fixture did not intercept or fabricate the production return value.
+
+### Original frames inside the artifact
+
+All frames are untouched 1280×960 captures at the fixture's GUI scale 2. They show the retained seven-item hand stack and the native warning beside the production miniboss HUD. The server records, rather than screenshots alone, establish worn-slot identity and component conservation.
+
+| Boot | Frame under `worn-ineligible/boot-N/client/screenshots/` | SHA-256 |
+| --- | --- | --- |
+| 1 | `00-ineligible-worn-bag-keeps-exact-hand.png` | `73365a654c81e0d344433e242efb847a92093ec9ca38ad2c10dc4bca26a00fda` |
+| 1 | `01-native-duplicate-identity-warning.png` | `2a09a3e3facc3cbbad71a40dadaaf1d7fa02a8cd9ce27abd0eeeca27a55ed580` |
+| 2 | `00-ineligible-worn-bag-keeps-exact-hand.png` | `c7c1361fca73d23c8fdc72be67bd88ca240df482a7e186bf01159b26613d2b25` |
+| 2 | `01-native-duplicate-identity-warning.png` | `7df9163b582b18a34b0540e14b2144229e58930bb5ab616273a0b29a2cefc707` |
+
+This is real-client and dedicated-server evidence with deliberately synthetic invalid-bag setup, not a separate headless GameTest result. The passing full-bag/transfer, loaded-bag, 1UP and editor results were reused without re-execution. Other ineligible causes, concurrency, crash/rollback faults, protected drops, Better Combat and full-pack parity remain outside this result; it does not authorize cutover.
