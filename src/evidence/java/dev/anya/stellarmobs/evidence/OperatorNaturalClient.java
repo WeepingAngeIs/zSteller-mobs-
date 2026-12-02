@@ -30,9 +30,11 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 
-/** Narrow native operator setup plus two real world frames. No UI matrix,
- * command spawn, direct config packet/save call, widget setters or UI mock. */
+/** Shared native operator input driver. Natural mode captures world subjects;
+ * persistence mode saves one field, then only reads it in a second JVM.
+ * No UI matrix, command spawn, direct config save, widget setter or UI mock. */
 public final class OperatorNaturalClient {
+    private static final boolean PERSISTENCE = OperatorPersistenceEvidence.enabled();
     private static final Deque<Step> steps = new ArrayDeque<>();
     private static final JsonArray inputs = new JsonArray(), captures = new JsonArray(), replies = new JsonArray();
     private static JsonObject baseline, accepted, latest, editorReply, hud = new JsonObject(), identity;
@@ -51,7 +53,7 @@ public final class OperatorNaturalClient {
                 JsonObject reply = JsonParser.parseString(json).getAsJsonObject();
                 require(reply.get("ok").getAsBoolean(), "Observer rejected action: " + reply);
                 latest = reply.getAsJsonObject("observation");
-                require(latest.getAsJsonObject("natural").getAsJsonArray("errors").isEmpty(), "Natural server observer failed");
+                require(latest.getAsJsonObject(PERSISTENCE ? "persistence" : "natural").getAsJsonArray("errors").isEmpty(), "Server observer failed");
                 log("server_observation", latest);
             } catch (Exception e) { fail(e); }
         };
@@ -68,6 +70,14 @@ public final class OperatorNaturalClient {
             require(System.nanoTime() - started < 420_000_000_000L, "Bounded natural client timeout at " + phase);
             if (mc.player == null || mc.level == null) return;
             if (mc.screen == null) { mc.player.setYRot(0); mc.player.setXRot(0); mc.player.yRotO = 0; mc.player.xRotO = 0; }
+            else if (PERSISTENCE) {
+                // Same native cursor callback used by the passed compact fixture;
+                // avoid incidental help covering the one value being captured.
+                double x = mc.getWindow().getScreenWidth() - 3 - (ticks & 1), y = mc.getWindow().getScreenHeight() - 3;
+                GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), x, y);
+                var move = mc.mouseHandler.getClass().getDeclaredMethod("onMove", long.class, double.class, double.class);
+                move.setAccessible(true); mc.screen.afterMouseAction(); move.invoke(mc.mouseHandler, mc.getWindow().getWindow(), x, y);
+            }
             if (!configured) {
                 if (worldReady == 0) worldReady = System.nanoTime();
                 if (System.nanoTime() - worldReady < 20_000_000_000L) return;
@@ -103,6 +113,7 @@ public final class OperatorNaturalClient {
     }
 
     private static void plan() {
+        if (PERSISTENCE) { persistencePlan(); return; }
         request("snapshot:natural_initial", () -> {
             baseline = latest.getAsJsonObject("active").deepCopy();
             require(!baseline.get("enabled").getAsBoolean() && baseline.get("revision").getAsLong() == 0, "Not fresh default");
@@ -138,6 +149,42 @@ public final class OperatorNaturalClient {
         request("finish", () -> authoritative(accepted));
     }
 
+    private static void persistencePlan() {
+        int boot = OperatorPersistenceEvidence.boot();
+        request("snapshot:persistence_initial", () -> {
+            baseline = latest.getAsJsonObject("active").deepCopy(); authoritative(baseline);
+            require(!baseline.get("enabled").getAsBoolean(), "Spawning must stay disabled");
+            if (boot == 1) require(baseline.get("revision").getAsLong() == 0, "Fresh first boot required");
+            else {
+                accepted = latest.getAsJsonObject("persistence").getAsJsonObject("checkpoint").getAsJsonObject("savedConfig").deepCopy();
+                require(baseline.equals(accepted), "Second JVM did not load the saved operator config");
+                require(latest.getAsJsonObject("persistence").has("restartComparison"), "Server restart comparison missing");
+            }
+        });
+        editor("native_k_persistence_boot_" + boot, OperatorNaturalClient::pressK, () -> {
+            require(!editorReply.has("error") && editorReply.getAsJsonObject("config").equals(baseline), "Reopened native editor differs from server");
+            require(Double.parseDouble(field("Spawn chance").getValue()) == baseline.get("spawnChance").getAsDouble(), "Native field does not display the authoritative value");
+        });
+        if (boot == 1) {
+            action("native_change_spawn_chance_only", () -> replace(field("Spawn chance"), "0.375"));
+            editor("native_apply_persistence_setting", () -> click(button("Apply")), () -> {
+                require(!editorReply.has("error") && editorReply.has("message") && editorReply.get("message").getAsString().startsWith("Saved."), "Native Apply did not acknowledge save");
+                accepted = editorReply.getAsJsonObject("config").deepCopy();
+                require(accepted.get("spawnChance").getAsDouble() == OperatorPersistenceEvidence.CHANCE && accepted.get("revision").getAsLong() == 1, "Wrong saved setting/revision");
+                JsonObject a = baseline.deepCopy(), b = accepted.deepCopy();
+                for (String key : List.of("spawnChance", "revision")) { a.remove(key); b.remove(key); }
+                require(a.equals(b), "Native setting save changed unrelated rules");
+            });
+            request("persistence:checkpoint", () -> authoritative(accepted));
+        } else request("snapshot:persistence_reopened", () -> authoritative(accepted));
+        action("verify_visible_persisted_value", () -> require(Double.parseDouble(field("Spawn chance").getValue()) == OperatorPersistenceEvidence.CHANCE, "Expected visible restored chance 0.375"));
+        capture(boot == 1 ? "persistence-01-native-applied.png" : "persistence-02-native-restored.png");
+        action("native_close_persistence_editor", () -> click(button("Close")));
+        request("persistence:finish", () -> {
+            authoritative(accepted); require(latest.getAsJsonObject("persistence").get("phase").getAsString().equals("passed"), "Persistence verdict incomplete");
+        });
+    }
+
     private static void saved(boolean enabled, long revision) {
         require(!editorReply.has("error") && editorReply.has("message") && editorReply.get("message").getAsString().startsWith("Saved."), "Native Apply did not acknowledge save");
         accepted = editorReply.getAsJsonObject("config").deepCopy();
@@ -152,7 +199,7 @@ public final class OperatorNaturalClient {
         require(latest.get("permissionLevel").getAsInt() == 2 && latest.getAsJsonObject("active").equals(expected)
                 && latest.getAsJsonObject("disk").getAsJsonObject("config").equals(expected), "Server/disk/operator acknowledgment mismatch");
         require(latest.getAsJsonArray("validation").isEmpty() && latest.get("safeguardsUnchanged").getAsBoolean()
-                && latest.getAsJsonObject("existingControl").get("unchanged").getAsBoolean(), "Safeguard or existing mob changed");
+                && (PERSISTENCE || latest.getAsJsonObject("existingControl").get("unchanged").getAsBoolean()), "Safeguard or existing mob changed");
     }
     private static void request(String action, Runnable finish) {
         step("observer_" + action, 12000, () -> { latest = null; EditorFlowEvidence.request(action); }, () -> latest != null, finish);
@@ -216,14 +263,19 @@ public final class OperatorNaturalClient {
     private static void render(RenderFrameEvent.Post ignored) {
         if (finished || !framePending || System.nanoTime() < nextPoll) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen != null) return;
+        if (PERSISTENCE ? !(mc.screen instanceof StellarAdminScreen) : mc.screen != null) return;
         framePending = false;
         try {
             Files.createDirectories(dir); String name = captureName;
             JsonObject entry = text("file", "screenshots/" + name);
             entry.addProperty("originalFramebuffer", true); entry.addProperty("width", mc.getWindow().getWidth()); entry.addProperty("height", mc.getWindow().getHeight());
-            entry.addProperty("clientTick", ticks); entry.addProperty("screen", "in-game");
-            entry.addProperty("staging", "These exact naturally spawned entities were moved to the generated display area only after authoritative birth and assignment observations.");
+            entry.addProperty("clientTick", ticks); entry.addProperty("screen", mc.screen == null ? "in-game" : mc.screen.getClass().getName());
+            if (PERSISTENCE) {
+                entry.addProperty("boot", OperatorPersistenceEvidence.boot());
+                entry.addProperty("visibleSpawnChance", field("Spawn chance").getValue());
+                entry.addProperty("guiScaleActual", mc.getWindow().getGuiScale());
+                entry.add("nativeEditorReply", editorReply.deepCopy());
+            } else entry.addProperty("staging", "These exact naturally spawned entities were moved to the generated display area only after authoritative birth and assignment observations.");
             entry.add("serverObservation", latest.deepCopy()); entry.add("productionHud", hud.deepCopy());
             Screenshot.grab(dir.toFile(), name, mc.getMainRenderTarget(), message -> mc.execute(() -> {
                 try {
@@ -235,10 +287,14 @@ public final class OperatorNaturalClient {
         } catch (Exception e) { fail(e); }
     }
     private static void finish() throws Exception {
-        require(captures.size() == 2 && "passed".equals(latest.getAsJsonObject("natural").get("phase").getAsString()), "Incomplete natural evidence");
+        require(captures.size() == (PERSISTENCE ? 1 : 2) && "passed".equals(latest.getAsJsonObject(PERSISTENCE ? "persistence" : "natural").get("phase").getAsString()), "Incomplete focused evidence");
         JsonObject report = text("status", "passed"); report.add("productionArtifact", identity); report.add("captures", captures);
         report.add("operatorReplies", replies); report.add("nativeInputs", inputs); report.add("finalObservation", latest);
         report.addProperty("scope", "Native operator setup feeds actual natural spawns on exact test.7; two original world frames. No repeat UI matrix, Reload regression, restart or full replacement claim.");
+        if (PERSISTENCE) {
+            report.addProperty("boot", OperatorPersistenceEvidence.boot());
+            report.addProperty("scope", "One native Spawn chance Apply, normal server restart, then reopened native K editor. Two original frames across distinct server/client JVMs; no natural-spawn or UI matrix rerun.");
+        }
         Files.createDirectories(dir); Files.writeString(dir.resolve("editor-complete.json"), StellarConfig.GSON.toJson(report));
         finished = true; Minecraft.getInstance().stop();
     }

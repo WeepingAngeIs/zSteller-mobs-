@@ -8,6 +8,55 @@ concurrency:
   group: stellar-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  operator-persistence:
+    if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[operator-persistence]') }}
+    name: Exact test.7 operator setting through normal server restart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ALSOFT_DRIVERS: 'null'
+      STELLAR_EDITOR_PROFILE: 'standalone'
+      STELLAR_TEST_JAR_SHA256: '79cf5657cc147433eba8eca2b9badf571cefcacb5b924229b307cf3614ae2e4b'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reuse exact passed test.7 without rebuilding
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 15663125373
+          run-id: 46985598570
+          github-token: ${{ github.token }}
+          path: candidate
+          merge-multiple: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Native operator Apply, normal restart and reopened editor
+        id: persistence
+        timeout-minutes: 20
+        run: |
+          mkdir -p evidence-output
+          java -version 2> evidence-output/java-version.txt
+          bash ci/operator-persistence-evidence.sh
+      - name: Verify exact setting, config bytes, new JVM and original frames
+        if: always()
+        env:
+          STELLAR_OUTCOME_PERSISTENCE: ${{ steps.persistence.outcome }}
+        run: python3 ci/operator-persistence-manifest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stellar-operator-persistence-${{ github.sha }}
+          path: evidence-output/
+          retention-days: 30
+          if-no-files-found: error
   operator-natural:
     if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[operator-natural]') }}
     name: Exact test.7 operator rules to real natural spawns
@@ -468,7 +517,7 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
   build-and-evidence:
-    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[operator-natural]') || contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]') || contains(github.event.head_commit.message, '[worn-backpack]') || contains(github.event.head_commit.message, '[worn-ineligible]') || contains(github.event.head_commit.message, '[editor-visible]') || contains(github.event.head_commit.message, '[editor-banner]'))) }}
+    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[operator-persistence]') || contains(github.event.head_commit.message, '[operator-natural]') || contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]') || contains(github.event.head_commit.message, '[worn-backpack]') || contains(github.event.head_commit.message, '[worn-ineligible]') || contains(github.event.head_commit.message, '[editor-visible]') || contains(github.event.head_commit.message, '[editor-banner]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

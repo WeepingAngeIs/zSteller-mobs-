@@ -129,6 +129,9 @@ public final class EditorFlowEvidence {
                 } else if (packet.action.startsWith("natural:") && OperatorNaturalEvidence.enabled()) {
                     OperatorNaturalEvidence.action(packet.action);
                     phase = packet.action.substring("natural:".length());
+                } else if (packet.action.startsWith("persistence:") && OperatorPersistenceEvidence.enabled()) {
+                    OperatorPersistenceEvidence.action(packet.action);
+                    phase = packet.action.substring("persistence:".length());
                 } else if (packet.action.equals("deop")) {
                     player.getServer().getPlayerList().deop(player.getGameProfile());
                     if (player.hasPermissions(1)) throw new IllegalStateException("Synthetic account remains privileged after deop");
@@ -146,7 +149,7 @@ public final class EditorFlowEvidence {
                 snapshots.add(observation.deepCopy());
                 lastObservation = observation;
                 log("snapshot", observation);
-                if (packet.action.equals("finish")) finished = true;
+                if (packet.action.equals("finish") || packet.action.equals("persistence:finish")) finished = true;
                 writeReport();
                 reply.addProperty("ok", true);
                 reply.add("observation", observation);
@@ -203,51 +206,57 @@ public final class EditorFlowEvidence {
         if (!disk.has("config") || !baseline.equals(disk.get("config")))
             throw new IllegalStateException("Fresh active preset and disk preset differ before the UI experiment");
         grantLevelTwo(player);
-        fixtureLevel.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, fixtureServer);
-        fixtureLevel.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, fixtureServer);
-        fixtureLevel.getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(false, fixtureServer);
-        fixtureLevel.setDayTime(6000);
-        fixtureLevel.setWeatherParameters(0, 24000, false, false);
-        // The roof prevents a normal, unmodified command-spawned zombie burning.
-        for (int x = -5; x <= 5; x++) for (int z = -3; z <= 10; z++) {
-            fixtureLevel.setBlockAndUpdate(new BlockPos(x, 64, z), Blocks.SMOOTH_QUARTZ.defaultBlockState());
-            for (int y = 65; y < 72; y++) fixtureLevel.setBlockAndUpdate(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
-            fixtureLevel.setBlockAndUpdate(new BlockPos(x, 72, z),
-                    ((x == -3 || x == 3) && z % 3 == 0 ? Blocks.SEA_LANTERN : Blocks.PINK_CONCRETE).defaultBlockState());
-        }
-        if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility")) {
-            // Generated public fixture geometry gives the world margins readable
-            // texture and depth. No player world, external pack or image is used.
-            for (int x = -12; x <= 12; x++) for (int z = -3; z <= 14; z++)
-                fixtureLevel.setBlockAndUpdate(new BlockPos(x, 64, z),
-                        ((Math.floorMod(x + z, 4) == 0) ? Blocks.MOSS_BLOCK : Blocks.SMOOTH_QUARTZ).defaultBlockState());
-            for (int x = -12; x <= 12; x++) for (int y = 65; y <= 75; y++)
-                fixtureLevel.setBlockAndUpdate(new BlockPos(x, y, 12),
-                        (y == 68 || y == 72 ? Blocks.CHISELED_STONE_BRICKS : Blocks.BRICKS).defaultBlockState());
-            for (int x : new int[]{-8, -5, 5, 8}) for (int y = 65; y <= 73; y++) {
-                fixtureLevel.setBlockAndUpdate(new BlockPos(x, y, 9),
-                        (y == 73 ? Blocks.SEA_LANTERN : x < 0 ? Blocks.PINK_CONCRETE : Blocks.CYAN_CONCRETE).defaultBlockState());
-                fixtureLevel.setBlockAndUpdate(new BlockPos(x + (x < 0 ? -1 : 1), y, 10), Blocks.OAK_LOG.defaultBlockState());
+        // A restarted persistence world must be loaded, not reconstructed.
+        if (!OperatorPersistenceEvidence.enabled() || OperatorPersistenceEvidence.boot() == 1) {
+            fixtureLevel.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, fixtureServer);
+            fixtureLevel.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, fixtureServer);
+            fixtureLevel.getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(false, fixtureServer);
+            fixtureLevel.setDayTime(6000);
+            fixtureLevel.setWeatherParameters(0, 24000, false, false);
+            // The roof prevents a normal, unmodified command-spawned zombie burning.
+            for (int x = -5; x <= 5; x++) for (int z = -3; z <= 10; z++) {
+                fixtureLevel.setBlockAndUpdate(new BlockPos(x, 64, z), Blocks.SMOOTH_QUARTZ.defaultBlockState());
+                for (int y = 65; y < 72; y++) fixtureLevel.setBlockAndUpdate(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
+                fixtureLevel.setBlockAndUpdate(new BlockPos(x, 72, z),
+                        ((x == -3 || x == 3) && z % 3 == 0 ? Blocks.SEA_LANTERN : Blocks.PINK_CONCRETE).defaultBlockState());
+            }
+            if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility")) {
+                // Generated public fixture geometry gives the world margins readable
+                // texture and depth. No player world, external pack or image is used.
+                for (int x = -12; x <= 12; x++) for (int z = -3; z <= 14; z++)
+                    fixtureLevel.setBlockAndUpdate(new BlockPos(x, 64, z),
+                            ((Math.floorMod(x + z, 4) == 0) ? Blocks.MOSS_BLOCK : Blocks.SMOOTH_QUARTZ).defaultBlockState());
+                for (int x = -12; x <= 12; x++) for (int y = 65; y <= 75; y++)
+                    fixtureLevel.setBlockAndUpdate(new BlockPos(x, y, 12),
+                            (y == 68 || y == 72 ? Blocks.CHISELED_STONE_BRICKS : Blocks.BRICKS).defaultBlockState());
+                for (int x : new int[]{-8, -5, 5, 8}) for (int y = 65; y <= 73; y++) {
+                    fixtureLevel.setBlockAndUpdate(new BlockPos(x, y, 9),
+                            (y == 73 ? Blocks.SEA_LANTERN : x < 0 ? Blocks.PINK_CONCRETE : Blocks.CYAN_CONCRETE).defaultBlockState());
+                    fixtureLevel.setBlockAndUpdate(new BlockPos(x + (x < 0 ? -1 : 1), y, 10), Blocks.OAK_LOG.defaultBlockState());
+                }
             }
         }
         // Creative mode prevents this synthetic observer from provoking combat.
         // It does not grant operator permission; the actual account is exactly op2.
         player.setGameMode(GameType.CREATIVE);
         player.connection.teleport(0.5, 65, 0.5, 0, 0);
-        existingControl = EntityType.ZOMBIE.create(fixtureLevel);
-        if (existingControl == null) throw new IllegalStateException("Vanilla zombie is unavailable");
-        existingControl.moveTo(3.5, 65, 6.5, 180, 0);
-        existingControl.setNoAi(true);
-        existingControl.setNoGravity(true);
-        existingControl.setPersistenceRequired();
-        existingControl.setCustomName(Component.literal("Existing unassigned control"));
-        // Intentionally join only. No finalize, assignment, state loader or rule tag writes.
-        if (!fixtureLevel.addFreshEntity(existingControl)) throw new IllegalStateException("Join-only control could not be added");
-        initialControl = describe(existingControl);
-        if (initialControl.get("owned").getAsBoolean() || initialControl.get("checked").getAsBoolean())
-            throw new IllegalStateException("Join-only control was unexpectedly assigned or marked checked");
+        if (!OperatorPersistenceEvidence.enabled()) {
+            existingControl = EntityType.ZOMBIE.create(fixtureLevel);
+            if (existingControl == null) throw new IllegalStateException("Vanilla zombie is unavailable");
+            existingControl.moveTo(3.5, 65, 6.5, 180, 0);
+            existingControl.setNoAi(true);
+            existingControl.setNoGravity(true);
+            existingControl.setPersistenceRequired();
+            existingControl.setCustomName(Component.literal("Existing unassigned control"));
+            // Intentionally join only. No finalize, assignment, state loader or rule tag writes.
+            if (!fixtureLevel.addFreshEntity(existingControl)) throw new IllegalStateException("Join-only control could not be added");
+            initialControl = describe(existingControl);
+            if (initialControl.get("owned").getAsBoolean() || initialControl.get("checked").getAsBoolean())
+                throw new IllegalStateException("Join-only control was unexpectedly assigned or marked checked");
+        }
         initialized = true;
         if (OperatorNaturalEvidence.enabled()) OperatorNaturalEvidence.initialize(player);
+        if (OperatorPersistenceEvidence.enabled()) OperatorPersistenceEvidence.initialize(player);
         observedConfig = activeJson().toString();
         JsonObject initial = observe(player, "login");
         snapshots.add(initial.deepCopy()); lastObservation = initial;
@@ -271,8 +280,8 @@ public final class EditorFlowEvidence {
         info.add("versions", versions);
         requireVersion(versions, "minecraft", "1.21.1");
         requireVersion(versions, "neoforge", "21.1.249");
-        if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility") || OperatorNaturalEvidence.enabled()) {
-            requireVersion(versions, "stellarmobs", Boolean.getBoolean("stellarmobs.evidence.editorBanner") || OperatorNaturalEvidence.enabled() ? "0.1.0-test.7" : "0.1.0-test.6");
+        if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility") || OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled()) {
+            requireVersion(versions, "stellarmobs", Boolean.getBoolean("stellarmobs.evidence.editorBanner") || OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled() ? "0.1.0-test.7" : "0.1.0-test.6");
             if (!versions.keySet().equals(Set.of("minecraft", "neoforge", "stellarmobs", "stellarmobsevidence")))
                 throw new IllegalStateException("Unexpected dependency in the approved standalone editor fixture: " + versions.keySet());
         }
@@ -300,6 +309,7 @@ public final class EditorFlowEvidence {
         info.addProperty("githubRunAttempt", Objects.toString(System.getenv("GITHUB_RUN_ATTEMPT"), "unknown"));
         info.addProperty("scope", "One uninterrupted disposable hosted server/client session; real production editor requests and ordinary no-NBT client summon; no config apply/load or engine assignment/state calls by this observer.");
         if (OperatorNaturalEvidence.enabled()) info.addProperty("scope", "Native operator K/editor Apply supplies the rules; actual NaturalSpawner events supply every test subject. Generated arena and post-observation display staging only; no summons or fixture configuration writes.");
+        if (OperatorPersistenceEvidence.enabled()) info.addProperty("scope", "One native operator Spawn chance save, normal dedicated-server stop/restart in the same generated world, then read-only native K editor. No natural-spawn or UI matrix rerun; no fixture config writes.");
         try {
             info.addProperty("configStoreCodeSource", Objects.toString(ConfigStore.class.getProtectionDomain().getCodeSource().getLocation()));
         } catch (RuntimeException unavailable) { info.addProperty("configStoreCodeSourceError", unavailable.toString()); }
@@ -341,7 +351,7 @@ public final class EditorFlowEvidence {
         Set<String> keys = new TreeSet<>(baseline.keySet()); keys.addAll(active.keySet());
         Set<String> editable = OperatorNaturalEvidence.enabled()
                 ? Set.of("enabled", "spawnChance", "revision", "maxActivePerLevel", "maxHealth")
-                : Set.of("enabled", "spawnChance", "revision");
+                : OperatorPersistenceEvidence.enabled() ? Set.of("spawnChance", "revision") : Set.of("enabled", "spawnChance", "revision");
         for (String key : keys) if (!editable.contains(key)
                 && !Objects.equals(baseline.get(key), active.get(key))) changed.add(key);
         result.add("unexpectedChangedFields", changed);
@@ -352,7 +362,7 @@ public final class EditorFlowEvidence {
         safeguards.add("deniedDimensions", active.get("deniedDimensions").deepCopy());
         safeguards.add("deniedPersistentTags", active.get("deniedPersistentTags").deepCopy());
         result.add("safeguards", safeguards);
-        result.add("existingControl", existingRecord());
+        if (existingControl != null) result.add("existingControl", existingRecord());
         result.add("spawnEvents", spawnEvents.deepCopy());
         JsonArray mobs = new JsonArray();
         for (Mob mob : summoned.values()) {
@@ -364,6 +374,7 @@ public final class EditorFlowEvidence {
         }
         result.add("spawnedMobs", mobs);
         if (OperatorNaturalEvidence.enabled()) result.add("natural", OperatorNaturalEvidence.summary());
+        if (OperatorPersistenceEvidence.enabled()) result.add("persistence", OperatorPersistenceEvidence.summary());
         // Read only: expose the production throttle deadline without clearing or advancing it.
         try {
             Field field = StellarNetwork.class.getDeclaredField("requests"); field.setAccessible(true);
@@ -440,7 +451,7 @@ public final class EditorFlowEvidence {
     }
 
     private static boolean observedMob(Mob mob) {
-        if (OperatorNaturalEvidence.enabled()) return false;
+        if (OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled()) return false;
         if (!initialized || mob.level() != fixtureLevel || mob == existingControl || mob.getType() != EntityType.ZOMBIE) return false;
         return summoned.containsKey(mob.getUUID()) || mob.distanceToSqr(0.5, 65, 6.5) < 0.25;
     }
@@ -489,7 +500,7 @@ public final class EditorFlowEvidence {
         JsonObject report = new JsonObject();
         report.addProperty("status", errors.isEmpty() ? (finished ? "observed" : "running") : "failed");
         report.addProperty("observationsOnly", true);
-        report.addProperty("scenario", OperatorNaturalEvidence.enabled() ? "operator_to_natural_spawn" : "editor_apply_reload"); report.addProperty("bootNonce", BOOT);
+        report.addProperty("scenario", OperatorNaturalEvidence.enabled() ? "operator_to_natural_spawn" : OperatorPersistenceEvidence.enabled() ? "operator_setting_persistence" : "editor_apply_reload"); report.addProperty("bootNonce", BOOT);
         if (metadata != null) report.add("metadata", metadata.deepCopy());
         if (baseline != null) report.add("baseline", baseline.deepCopy());
         report.add("snapshots", snapshots.deepCopy()); report.add("spawnEvents", spawnEvents.deepCopy());

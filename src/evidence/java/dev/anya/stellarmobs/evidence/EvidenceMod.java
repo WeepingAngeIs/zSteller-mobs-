@@ -41,8 +41,9 @@ public final class EvidenceMod {
         if (Boolean.getBoolean("stellarmobs.evidence.editor")) {
             EditorFlowEvidence.register(modBus);
             if (OperatorNaturalEvidence.enabled()) OperatorNaturalEvidence.register();
+            if (OperatorPersistenceEvidence.enabled()) OperatorPersistenceEvidence.register();
             if (FMLEnvironment.dist == Dist.CLIENT) {
-                if (OperatorNaturalEvidence.enabled()) OperatorNaturalClient.register();
+                if (OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled()) OperatorNaturalClient.register();
                 else EditorFlowClient.register();
             }
             return;

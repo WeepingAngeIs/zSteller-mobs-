@@ -156,17 +156,21 @@ neoForge {
             systemProperty 'stellarmobs.evidence.editorVisibility', project.hasProperty('editorVisibility') ? 'true' : 'false'
             systemProperty 'stellarmobs.evidence.editorBanner', project.hasProperty('editorBanner') ? 'true' : 'false'
             systemProperty 'stellarmobs.evidence.operatorNatural', project.hasProperty('operatorNatural') ? 'true' : 'false'
+            systemProperty 'stellarmobs.evidence.operatorPersistence', project.hasProperty('operatorPersistence') ? 'true' : 'false'
+            systemProperty 'stellarmobs.evidence.operatorPersistence.boot', project.findProperty('operatorPersistenceBoot') ?: '1'
             jvmArgument '-Xmx2G'
         }
         editorFlowClient {
             client()
             sourceSet = sourceSets.evidence
             loadedMods = [mods.stellarmobsevidence]
-            gameDirectory = file('runs/editor-client')
+            gameDirectory = file(project.hasProperty('operatorPersistence') ? 'runs/editor-client-' + (project.findProperty('operatorPersistenceBoot') ?: '1') : 'runs/editor-client')
             systemProperty 'stellarmobs.evidence.editor', 'true'
             systemProperty 'stellarmobs.evidence.editorVisibility', project.hasProperty('editorVisibility') ? 'true' : 'false'
             systemProperty 'stellarmobs.evidence.editorBanner', project.hasProperty('editorBanner') ? 'true' : 'false'
             systemProperty 'stellarmobs.evidence.operatorNatural', project.hasProperty('operatorNatural') ? 'true' : 'false'
+            systemProperty 'stellarmobs.evidence.operatorPersistence', project.hasProperty('operatorPersistence') ? 'true' : 'false'
+            systemProperty 'stellarmobs.evidence.operatorPersistence.boot', project.findProperty('operatorPersistenceBoot') ?: '1'
             systemProperty 'stellarmobs.evidence.editorVisibilityCompactOnly', project.hasProperty('editorVisibilityCompactOnly') ? 'true' : 'false'
             systemProperty 'stellarmobs.evidence.editor.expectFix', project.hasProperty('editorExpectFix') ? 'true' : 'false'
             programArguments.addAll '--width', '1280', '--height', '960', '--username', 'StellarEditor', '--quickPlayMultiplayer', '127.0.0.1:25565'
