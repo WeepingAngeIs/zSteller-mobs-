@@ -77,6 +77,26 @@ neoForge {
             programArguments.addAll '--width', '1280', '--height', '960', '--username', 'StellarEditor', '--quickPlayMultiplayer', '127.0.0.1:25565'
             jvmArgument '-Xmx2G'
         }
+        lifecycleServer {
+            server()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/lifecycle-server')
+            programArgument '--nogui'
+            systemProperty 'stellarmobs.evidence.lifecycle', 'true'
+            systemProperty 'stellarmobs.evidence.lifecycle.boot', project.findProperty('lifecycleBoot') ?: '1'
+            jvmArgument '-Xmx2G'
+        }
+        lifecycleClient {
+            client()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/lifecycle-client-' + (project.findProperty('lifecycleBoot') ?: '1'))
+            systemProperty 'stellarmobs.evidence.lifecycle', 'true'
+            systemProperty 'stellarmobs.evidence.lifecycle.boot', project.findProperty('lifecycleBoot') ?: '1'
+            programArguments.addAll '--width', '1280', '--height', '960', '--username', 'StellarLifecycle', '--quickPlayMultiplayer', '127.0.0.1:25565'
+            jvmArgument '-Xmx2G'
+        }
     }
 }
 configurations { evidenceImplementation.extendsFrom implementation; evidenceRuntimeOnly.extendsFrom runtimeOnly }
@@ -89,6 +109,7 @@ dependencies {
         evidenceRuntimeOnly files(tasks.named('jar'))
     }
     if(project.hasProperty('withOpac')) evidenceRuntimeOnly 'maven.modrinth:gF3BGWvG:yWmXD7GW'
+    if(project.hasProperty('legacyEvidenceJar')) evidenceRuntimeOnly files(project.property('legacyEvidenceJar'))
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testImplementation 'com.google.code.gson:gson:2.10.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

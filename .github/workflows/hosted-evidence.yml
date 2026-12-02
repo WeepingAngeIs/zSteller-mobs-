@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-and-evidence:
-    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[editor-flow]')) }}
+    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -72,6 +72,67 @@ jobs:
         with:
           name: stellar-mobs-test-jar-${{ github.sha }}
           path: build/libs/stellar-mobs-0.1.0-test.2.jar
+          retention-days: 30
+          if-no-files-found: error
+  natural-spawn-and-restart:
+    if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[lifecycle]') }}
+    name: Exact test.2 lifecycle (${{ matrix.profile }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [standalone, opac033, infernal12113]
+    env:
+      STELLAR_TEST_JAR_SHA256: 'ac18b3a21bd16e5c75e120bacc0143d8cdeee96e016779fc60dfcdc2f45626a1'
+      STELLAR_LIFECYCLE_PROFILE: ${{ matrix.profile }}
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ALSOFT_DRIVERS: 'null'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Retrieve the exact passing test.2 candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: stellar-mobs-test-jar-deaf09de74e8d03ebca263518fb8d08c3aa5b272
+          run-id: 46811157201
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Verify unchanged production bytes
+        run: |
+          mkdir -p evidence-output
+          echo "$STELLAR_TEST_JAR_SHA256  baseline/stellar-mobs-0.1.0-test.2.jar" | sha256sum --check
+          test "$(stat -c%s baseline/stellar-mobs-0.1.0-test.2.jar)" = '131967'
+          java -version 2> evidence-output/java-version.txt
+      - name: Download the exact published legacy dependency into this disposable fixture
+        if: ${{ matrix.profile == 'infernal12113' }}
+        run: |
+          curl --fail --location --retry 3 'https://mediafilez.forgecdn.net/files/6130/429/infernalmobs-1.21.1.3NF.jar' --output baseline/infernalmobs-1.21.1.3NF.jar
+          echo '331ce9d68ca4b1358368a825532666a8cf3ca2a0de2f09c953ebe8ba86b58738  baseline/infernalmobs-1.21.1.3NF.jar' | sha256sum --check
+          test "$(stat -c%s baseline/infernalmobs-1.21.1.3NF.jar)" = '141468'
+      - name: Real natural spawns, original frames and separate server process restart
+        id: lifecycle
+        timeout-minutes: 25
+        run: bash ci/lifecycle-evidence.sh
+      - name: Validate exact artifact, natural events, persistence and original frames
+        if: always()
+        env:
+          STELLAR_OUTCOME_LIFECYCLE: ${{ steps.lifecycle.outcome }}
+        run: python3 ci/lifecycle-manifest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stellar-lifecycle-${{ matrix.profile }}-${{ github.sha }}
+          path: evidence-output/
           retention-days: 30
           if-no-files-found: error
   editor-apply-reload:
