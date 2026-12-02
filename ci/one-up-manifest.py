@@ -72,7 +72,7 @@ for boot in (1, 2):
             f'Boot {boot} incomplete or missing legacy guard')
     require(state.get('config', {}).get('enabled') is False and state.get('config', {}).get('traits', {}).get('one_up', {}).get('enabled') is True,
             f'Boot {boot} explicit fixture opt-in/global defaults differ')
-    count = 10 if boot == 1 else 2
+    count = 11 if boot == 1 else 2
     require(client.get('expectedScreenshots') == count and len(client.get('captures', [])) == count,
             f'Boot {boot} original capture sequence is incomplete')
     names = set()
@@ -124,7 +124,8 @@ require(first.get('metadata', {}).get('pid') is not None and first.get('metadata
 require(second.get('restartComparison', {}).get('passed') is True, 'Exact persisted state comparison missing')
 checkpoint = first.get('checkpoint', {})
 require(checkpoint.get('config') == second.get('initialConfig') and checkpoint.get('disk', {}).get('sha256') == second.get('lastState', {}).get('disk', {}).get('sha256'), 'Persisted configuration changed')
-expected_checks = {'packaged_default_does_not_enable_new_trait', 'normal_ticks_hold_exact_quarter_boundary',
+expected_checks = {'packaged_default_does_not_enable_new_trait', 'omitted_rule_cannot_implicitly_assign',
+                   'real_editor_opt_in_only_changes_new_trait_and_revision', 'normal_ticks_hold_exact_quarter_boundary',
                    'normal_entity_ticks_consume_one_charge', 'actual_accepted_hit_fades_unused_trait',
                    'normal_ticks_keep_faded_unused_charge_inactive', 'normal_ticks_do_not_recover_spent_subject_again',
                    'ordinary_control_not_assigned', 'restart_exact_used', 'restart_exact_faded', 'restart_exact_armed',

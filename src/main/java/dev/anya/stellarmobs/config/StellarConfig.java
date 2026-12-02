@@ -72,7 +72,10 @@ public final class StellarConfig {
     }
     public StellarConfig copy() { return GSON.fromJson(GSON.toJson(this),StellarConfig.class); }
     public EntityRule rule(String entity) { return entities.getOrDefault(entity,new EntityRule()); }
-    public TraitRule trait(Trait t) { return traits.getOrDefault(t.id(),new TraitRule()); }
+    public TraitRule trait(Trait t) {
+        TraitRule configured=traits.get(t.id());if(configured!=null)return configured;
+        TraitRule fallback=new TraitRule();if(t==Trait.ONE_UP)fallback.enabled=false;return fallback;
+    }
     public List<String> validate() {
         List<String> errors = new ArrayList<>();
         if (schema!=1) errors.add("Unsupported schema");

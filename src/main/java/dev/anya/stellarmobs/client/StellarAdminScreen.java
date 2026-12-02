@@ -154,7 +154,7 @@ public final class StellarAdminScreen extends Screen {
             }
             case TRAITS -> {
                 if(browserTraits.isEmpty())break;
-                StellarConfig.TraitRule r=config.traits.computeIfAbsent(selectedTrait.id(),id->new StellarConfig.TraitRule());
+                StellarConfig.TraitRule r=config.traits.computeIfAbsent(selectedTrait.id(),id->config.trait(selectedTrait));
                 StellarConfig.EntityRule er=config.entities.computeIfAbsent(selectedEntity,id->new StellarConfig.EntityRule());
                 choice(s,"Global state",selectedTrait.implemented()?"Enable this implemented modifier for new assignments.":selectedTrait.description(),on(r.enabled),List.of("Off","On"),v->r.enabled=selectedTrait.implemented()&&isOn(v));
                 String mode=er.deny.contains(selectedTrait.id())?"Denied":er.allow.contains(selectedTrait.id())?"Allowed":"Inherit";

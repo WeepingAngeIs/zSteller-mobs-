@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 [[mods]]
 modId="stellarmobsevidence"
-version="0.1.0-test.2"
+version="0.1.0-test.3"
 displayName="Stellar Mobs Hosted Evidence"
 description='''Synthetic hosted GameTests and real client screenshot fixtures. Evidence only; never install in a player world.'''
 [[dependencies.stellarmobsevidence]]
@@ -21,6 +21,6 @@ side="BOTH"
 [[dependencies.stellarmobsevidence]]
 modId="stellarmobs"
 type="required"
-versionRange="[0.1.0-test.1,0.1.0-test.3)"
+versionRange="[0.1.0-test.1,0.1.0-test.4)"
 ordering="AFTER"
 side="BOTH"

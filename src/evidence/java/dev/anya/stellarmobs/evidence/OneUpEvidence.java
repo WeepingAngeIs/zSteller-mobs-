@@ -94,13 +94,12 @@ public final class OneUpEvidence {
                 level.setBlock(new BlockPos(x,64,z),(x%4==0&&z%4==0?Blocks.SEA_LANTERN:Blocks.SMOOTH_QUARTZ).defaultBlockState(),2);
                 level.setBlock(new BlockPos(x,72,z),Blocks.PINK_CONCRETE.defaultBlockState(),2);
             }
-            StellarConfig c=ConfigStore.get().copy();c.trait(Trait.ONE_UP).enabled=true;c.trait(Trait.ONE_UP).chance=1;c.trait(Trait.ONE_UP).cooldownTicks=20;
-            String error=ConfigStore.apply(c,ConfigStore.get().revision);require(error==null,"Explicit fixture opt-in failed: "+error);
-            JsonObject setup=new JsonObject();setup.addProperty("kind","fixture_opt_in_not_editor_apply_test");setup.add("config",config());events.add(setup);
-            spawn("used",.5,6.5,true,"Candy Warden");spawn("faded",6.5,6.5,true,"Fading Warden");
-            spawn("armed",-6.5,6.5,true,"Garden Warden");spawn("old",8.5,10.5,false,"Existing ordinary control");
-            mob("used").setHealth(mob("used").getMaxHealth()*.25f);mob("old").setHealth(4);
-            stage="ready_active";
+            StellarConfig c=ConfigStore.get().copy();c.traits.remove("one_up");
+            String error=ConfigStore.apply(c,ConfigStore.get().revision);require(error==null,"Missing-rule import fixture rejected: "+error);
+            JsonObject setup=new JsonObject();setup.addProperty("kind","fixture_import_with_new_trait_omitted");setup.add("config",config());events.add(setup);
+            spawn("old",8.5,10.5,false,"Existing ordinary control");mob("old").setHealth(4);
+            check("omitted_rule_cannot_implicitly_assign",!ConfigStore.get().trait(Trait.ONE_UP).enabled&&!StellarEngine.assign(mob("old"),List.of(Trait.ONE_UP))&&!mob("old").getPersistentData().contains(MobState.KEY));
+            stage="ready_missing_rule";
         }else{
             require(Files.isRegularFile(DIR.resolve("checkpoint.json")),"Missing normal-save checkpoint");
             checkpoint=JsonParser.parseString(Files.readString(DIR.resolve("checkpoint.json"))).getAsJsonObject();
@@ -129,16 +128,23 @@ public final class OneUpEvidence {
     private static int healCount(String key){return heals.getOrDefault(mob(key).getUUID(),0);}
     private static void action(String a)throws Exception{
         if(a.equals("status"))return;
-        if(a.equals("below_threshold")){
+        if(a.equals("editor_opt_in_saved")){
+            require(BOOT==1&&stage.equals("ready_missing_rule"),"Opt-in observation out of sequence");
+            require(ConfigStore.get().revision==2&&ConfigStore.get().traits.containsKey("one_up")&&ConfigStore.get().trait(Trait.ONE_UP).enabled,"Real op-2 Apply did not explicitly enable omitted rule");
+            JsonObject expected=baseline.deepCopy();expected.addProperty("revision",2);expected.getAsJsonObject("traits").getAsJsonObject("one_up").addProperty("enabled",true);
+            check("real_editor_opt_in_only_changes_new_trait_and_revision",config().equals(expected)&&disk().get("config").equals(expected));
+            spawn("used",.5,6.5,true,"Candy Warden");spawn("faded",6.5,6.5,true,"Fading Warden");spawn("armed",-6.5,6.5,true,"Garden Warden");
+            mob("used").setHealth(mob("used").getMaxHealth()*.25f);transition("ready_active");
+        }else if(a.equals("below_threshold")){
             require(BOOT==1&&stage.equals("ready_active"),"Recovery request out of sequence");
-            check("normal_ticks_hold_exact_quarter_boundary",level.getGameTime()-stageTick>=20&&mob("used").getHealth()==mob("used").getMaxHealth()*.25f&&healCount("used")==0&&!StellarEngine.state(mob("used")).oneUpSpent);
+            check("normal_ticks_hold_exact_quarter_boundary",level.getGameTime()-stageTick>=20&&mob("used").getHealth()==mob("used").getMaxHealth()*.25f&&healCount("used")==0&&!StellarEngine.state(mob("used")).tag().getBoolean("oneUpSpent"));
             mob("used").setHealth(mob("used").getMaxHealth()*.2f);transition("awaiting_recovery");
         }else if(a.equals("fade_before_use")){
             require(BOOT==1&&stage.equals("ready_spent"),"Fade request out of sequence");
             mob("used").setHealth(4);focus("faded");Mob m=mob("faded");long seed=0;while(seed<100000&&RandomSource.create(seed).nextDouble()>=.25)seed++;
             require(seed<100000,"No fade seed");m.setHealth(m.getMaxHealth()*.28f);m.invulnerableTime=0;m.getRandom().setSeed(seed);
             boolean accepted=m.hurt(player.damageSources().playerAttack(player),.5f);m.setDeltaMovement(Vec3.ZERO);
-            check("actual_accepted_hit_fades_unused_trait",accepted&&hits.getOrDefault(m.getUUID(),0)==1&&StellarEngine.state(m).disabled.contains(Trait.ONE_UP)&&!StellarEngine.state(m).oneUpSpent);
+            check("actual_accepted_hit_fades_unused_trait",accepted&&hits.getOrDefault(m.getUUID(),0)==1&&StellarEngine.state(m).disabled.contains(Trait.ONE_UP)&&!StellarEngine.state(m).tag().getBoolean("oneUpSpent"));
             JsonObject e=new JsonObject();e.addProperty("kind","accepted_damage_preparation");e.addProperty("seed",seed);e.addProperty("realDamageEntry",true);e.addProperty("syntheticFixtureAttack",true);e.addProperty("manuallyWroteDisabledState",false);e.add("after",entity(m));events.add(e);
             m.setHealth(4);transition("awaiting_fade_suppression");
         }else if(a.equals("exercise_saved_charges")){
@@ -169,18 +175,18 @@ public final class OneUpEvidence {
             restart=new JsonObject();restart.addProperty("beforePid",checkpoint.get("pid").getAsLong());restart.addProperty("afterPid",ProcessHandle.current().pid());restart.addProperty("beforeNonce",checkpoint.get("nonce").getAsString());restart.addProperty("afterNonce",NONCE);
             restart.add("before",checkpoint.get("subjects").deepCopy());restart.add("after",entities());
             for(var entry:checkpoint.getAsJsonObject("subjects").entrySet())check("restart_exact_"+entry.getKey(),same(entity(mob(entry.getKey())),entry.getValue().getAsJsonObject()));
-            check("restart_spent_faded_and_unused_states",StellarEngine.state(mob("used")).oneUpSpent&&!StellarEngine.state(mob("used")).active(Trait.ONE_UP)&&!StellarEngine.state(mob("faded")).oneUpSpent&&!StellarEngine.state(mob("faded")).active(Trait.ONE_UP)&&!StellarEngine.state(mob("armed")).oneUpSpent&&StellarEngine.state(mob("armed")).active(Trait.ONE_UP));
+            check("restart_spent_faded_and_unused_states",StellarEngine.state(mob("used")).tag().getBoolean("oneUpSpent")&&!StellarEngine.state(mob("used")).active(Trait.ONE_UP)&&!StellarEngine.state(mob("faded")).tag().getBoolean("oneUpSpent")&&!StellarEngine.state(mob("faded")).active(Trait.ONE_UP)&&!StellarEngine.state(mob("armed")).tag().getBoolean("oneUpSpent")&&StellarEngine.state(mob("armed")).active(Trait.ONE_UP));
             restart.addProperty("passed",true);transition("ready_after_restart");write();
         }else if(level.getGameTime()-stageTick>=10){
             if(stage.equals("awaiting_recovery")){
-                check("normal_entity_ticks_consume_one_charge",healCount("used")==1&&mob("used").getHealth()==mob("used").getMaxHealth()&&StellarEngine.state(mob("used")).oneUpSpent&&!StellarEngine.state(mob("used")).active(Trait.ONE_UP));
+                check("normal_entity_ticks_consume_one_charge",healCount("used")==1&&mob("used").getHealth()==mob("used").getMaxHealth()&&StellarEngine.state(mob("used")).tag().getBoolean("oneUpSpent")&&!StellarEngine.state(mob("used")).active(Trait.ONE_UP));
                 transition("ready_spent");write();
             }else if(stage.equals("awaiting_fade_suppression")){
-                check("normal_ticks_keep_faded_unused_charge_inactive",mob("faded").getHealth()==4&&healCount("faded")==0&&!StellarEngine.state(mob("faded")).oneUpSpent);
+                check("normal_ticks_keep_faded_unused_charge_inactive",mob("faded").getHealth()==4&&healCount("faded")==0&&!StellarEngine.state(mob("faded")).tag().getBoolean("oneUpSpent"));
                 check("normal_ticks_do_not_recover_spent_subject_again",mob("used").getHealth()==4&&healCount("used")==1);transition("ready_faded");write();
             }else if(stage.equals("awaiting_saved_charge_exercise")){
                 check("spent_and_faded_charges_do_not_reset_on_process_restart",mob("used").getHealth()==3&&mob("faded").getHealth()==3&&healCount("used")==0&&healCount("faded")==0);
-                check("unused_saved_charge_activates_once_after_restart",mob("armed").getHealth()==mob("armed").getMaxHealth()&&healCount("armed")==1&&StellarEngine.state(mob("armed")).oneUpSpent);
+                check("unused_saved_charge_activates_once_after_restart",mob("armed").getHealth()==mob("armed").getMaxHealth()&&healCount("armed")==1&&StellarEngine.state(mob("armed")).tag().getBoolean("oneUpSpent"));
                 transition("ready_reused");write();
             }
         }
@@ -190,7 +196,7 @@ public final class OneUpEvidence {
         j.addProperty("persistentData",m.getPersistentData().toString());j.addProperty("stellarOwned",m.getPersistentData().contains(MobState.KEY));j.addProperty("legacyOwned",StellarEngine.legacyOwned(m));
         JsonObject attributes=new JsonObject();attributes.addProperty("maxHealth",m.getAttributeValue(Attributes.MAX_HEALTH));attributes.addProperty("armor",m.getAttributeValue(Attributes.ARMOR));attributes.addProperty("speed",m.getAttributeValue(Attributes.MOVEMENT_SPEED));j.add("attributes",attributes);
         var s=StellarEngine.state(m);j.add("traits",StellarConfig.GSON.toJsonTree(s==null?List.of():s.traits.stream().map(Trait::id).toList()));j.add("disabled",StellarConfig.GSON.toJsonTree(s==null?List.of():s.disabled.stream().map(Trait::id).toList()));
-        j.addProperty("oneUpSpent",s!=null&&s.oneUpSpent);j.addProperty("healingEventsThisProcess",heals.getOrDefault(m.getUUID(),0));j.addProperty("acceptedHitsThisProcess",hits.getOrDefault(m.getUUID(),0));return j;
+        j.addProperty("oneUpSpent",s!=null&&s.tag().getBoolean("oneUpSpent"));j.addProperty("healingEventsThisProcess",heals.getOrDefault(m.getUUID(),0));j.addProperty("acceptedHitsThisProcess",hits.getOrDefault(m.getUUID(),0));return j;
     }
     private static boolean same(JsonObject actual,JsonObject expected){
         for(String key:List.of("uuid","persistentData","stellarOwned","legacyOwned","traits","disabled","oneUpSpent","attributes"))if(!Objects.equals(actual.get(key),expected.get(key)))return false;

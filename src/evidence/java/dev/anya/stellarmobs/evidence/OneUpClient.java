@@ -18,7 +18,8 @@ import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 
 /** Genuine production screen/HUD framebuffers. K, tabs, search and visual options
- * use normal input dispatch. No replacement HUD, staged image or Apply/Reload rerun. */
+ * use normal input dispatch. A single new-trait opt-in Apply is observed; the old
+ * Apply/Reload regression is not rerun. No replacement HUD or staged image. */
 public final class OneUpClient {
     private static final int BOOT=Integer.getInteger("stellarmobs.evidence.oneup.boot",1);
     private static final Deque<Step> steps=new ArrayDeque<>();
@@ -61,16 +62,19 @@ public final class OneUpClient {
     }
     private static void response(String json){try{lastReply=JsonParser.parseString(json).getAsJsonObject();require(lastReply.get("ok").getAsBoolean(),"Server fixture failed: "+lastReply);state=lastReply.getAsJsonObject("state").deepCopy();require(state.getAsJsonArray("errors").isEmpty(),"Server errors present");}catch(Throwable x){fail(x.toString());}}
     private static void plan(){
-        waitStage(BOOT==1?"ready_active":"ready_after_restart");awaitHud();
         if(BOOT==1){
+            waitStage("ready_missing_rule");openEditor();searchOneUp();
+            immediate("missing_rule_shows_off",()->{require(button("Off").active,"Omitted trait did not default Off in actual editor");require(widgets().stream().noneMatch(w->w.getMessage().getString().equals("Range blocks")||w.getMessage().getString().equals("Strength")),"Irrelevant self-recovery controls still appear");});
+            screenshot("00-imported-missing-rule-off.png","Actual K editor shows omitted 1UP rule Off; no implicit enablement",0);
+            immediate("explicit_one_up_opt_in",()->click(button("Off")));
+            long[] before={0};step("apply_only_new_trait_opt_in",15000,()->{before[0]=editorSerial;click(button("Apply"));},()->editorSerial>before[0],()->require(lastEditor.has("config")&&!lastEditor.has("error")&&lastEditor.get("message").getAsString().startsWith("Saved.")&&lastEditor.getAsJsonObject("config").get("revision").getAsLong()==2&&lastEditor.getAsJsonObject("config").getAsJsonObject("traits").getAsJsonObject("one_up").get("enabled").getAsBoolean(),"Real op-2 Apply did not acknowledge explicit 1UP opt-in"));
+            closeEditor();action("editor_opt_in_saved","ready_active");awaitHud();
             for(int f=0;f<4;f++)screenshot("0"+(f+1)+"-active-frame-"+f+".png","Original active 1UP heart/arrow, full four-frame animation at GUI scale 2",f);
             action("below_threshold","awaiting_recovery");waitStage("ready_spent");awaitHud();
             screenshot("05-used-charge-gray.png","Normal server tick healed once; spent 1UP icon is gray",0);
             action("fade_before_use","awaiting_fade_suppression");waitStage("ready_faded");awaitHud();
             immediate("gui_scale_3",()->scale(3));screenshot("06-hit-faded-gray-gui3.png","Actual accepted damage faded unused 1UP; subsequent normal ticks cannot heal",1);
-            immediate("gui_scale_2",()->scale(2));openEditor();
-            immediate("traits_tab_click",()->click(button("Traits")));
-            immediate("search_actual_trait_browser",()->{EditBox search=widgets().stream().filter(w->w instanceof EditBox&&w.getMessage().getString().equals("Search Traits")).map(w->(EditBox)w).findFirst().orElseThrow();click(search);for(char c:"1UP".toCharArray())character(c);require(search.getValue().equals("1UP"),"Search keystrokes did not reach real EditBox");});
+            immediate("gui_scale_2",()->scale(2));openEditor();searchOneUp();
             screenshot("07-one-up-editor-gui2.png","Production K editor, Traits tab and normal search input; new capability available with readable labeling",0);
             immediate("gui_scale_4_editor",()->scale(4));
             screenshot("08-one-up-editor-gui4.png","Production 1UP editor at GUI scale 4; browser, icon and fixed controls remain visible",1);
@@ -80,11 +84,16 @@ public final class OneUpClient {
             openEditor();immediate("animation_reduced_via_real_widget",()->{click(button("Visuals"));Button off=widgets().stream().filter(w->w instanceof Button&&w.getMessage().getString().equals("Off")).sorted(Comparator.comparingInt(AbstractWidget::getY).thenComparingInt(AbstractWidget::getX)).map(w->(Button)w).findFirst().orElseThrow();click(off);require(StellarClient.animationMode()==1,"Actual visual setting did not switch Off to Reduced");});closeEditor();
             screenshot("10-animation-reduced-gray.png","Actual Reduced setting slows the new four-frame icon loop",1);
         }else{
+            waitStage("ready_after_restart");awaitHud();
             screenshot("01-faded-after-real-restart.png","Original production HUD after a second server JVM loaded the unused faded charge",0);
             action("exercise_saved_charges","awaiting_saved_charge_exercise");waitStage("ready_reused");awaitHud();
             immediate("gui_scale_4_saved_charge",()->scale(4));screenshot("02-unused-charge-spent-after-restart.png","Previously unused saved charge healed once after restart; spent/faded controls stayed inactive",2);
         }
         action("finish","complete");
+    }
+    private static void searchOneUp(){
+        immediate("traits_tab_click",()->click(button("Traits")));
+        immediate("search_actual_trait_browser",()->{EditBox search=widgets().stream().filter(w->w instanceof EditBox&&w.getMessage().getString().equals("Search Traits")).map(w->(EditBox)w).findFirst().orElseThrow();click(search);for(char c:"1UP".toCharArray())character(c);require(search.getValue().equals("1UP"),"Search keystrokes did not reach real EditBox");});
     }
     private static void waitStage(String stage){step("observe_"+stage,45000,()->{polling=true;lastPoll=0;},()->state!=null&&stage.equals(state.get("stage").getAsString()),()->{polling=false;require(state.get("boot").getAsInt()==BOOT,"Wrong boot");require(state.getAsJsonObject("metadata").getAsJsonObject("loadedProductionArtifact").get("loadedJarSha256").equals(identity.get("loadedJarSha256")),"Client/server candidate mismatch");require(state.getAsJsonObject("config").get("blockWhenLegacyInstalled").getAsBoolean(),"Legacy guard changed");});}
     private static void action(String action,String expected){step("request_"+action,15000,()->{lastReply=null;OneUpEvidence.request(action);},()->lastReply!=null&&action.equals(lastReply.get("action").getAsString()),()->require(expected.equals(state.get("stage").getAsString()),"Unexpected stage for "+action));}
@@ -117,9 +126,9 @@ public final class OneUpClient {
     private static JsonObject mouse(Minecraft mc){JsonObject j=new JsonObject();j.addProperty("x",mc.mouseHandler.xpos());j.addProperty("y",mc.mouseHandler.ypos());j.addProperty("parkedInMargin",mc.mouseHandler.xpos()>=mc.getWindow().getScreenWidth()-8&&mc.mouseHandler.ypos()>=mc.getWindow().getScreenHeight()-8);return j;}
     private static JsonArray widgetState(Minecraft mc){JsonArray a=new JsonArray();if(mc.screen instanceof StellarAdminScreen)for(AbstractWidget w:widgets()){JsonObject j=new JsonObject();j.addProperty("text",w.getMessage().getString());j.addProperty("x",w.getX());j.addProperty("y",w.getY());j.addProperty("width",w.getWidth());j.addProperty("height",w.getHeight());j.addProperty("active",w.active);j.addProperty("visible",w.visible);if(w instanceof EditBox b)j.addProperty("value",b.getValue());a.add(j);}return a;}
     private static void log(String kind,String value){JsonObject j=new JsonObject();j.addProperty("kind",kind);j.addProperty("value",value);j.addProperty("phase",phase);j.addProperty("clientTick",ticks);events.add(j);System.out.println("STELLAR_ONE_UP_CLIENT "+j);}
-    private static JsonObject manifest(String status){JsonObject j=new JsonObject();j.addProperty("status",status);j.addProperty("scope","Original production HUD/editor framebuffers. Automated normal input dispatch; fixture-controlled assignment, health and accepted damage. No natural spawn, human-play, Store It, backpack, Better Combat or legacy coexistence claim.");j.addProperty("boot",BOOT);j.addProperty("commit",System.getenv("GITHUB_SHA"));j.addProperty("run",System.getenv("GITHUB_RUN_ID"));j.addProperty("attempt",System.getenv("GITHUB_RUN_ATTEMPT"));j.addProperty("javaRuntime",System.getProperty("java.runtime.version"));j.addProperty("phase",phase);j.addProperty("expectedScreenshots",BOOT==1?10:2);j.add("captures",captures.deepCopy());j.add("events",events.deepCopy());if(identity!=null)j.add("loadedProductionArtifact",identity.deepCopy());if(state!=null)j.add("serverState",state.deepCopy());if(failure!=null)j.addProperty("error",failure);return j;}
+    private static JsonObject manifest(String status){JsonObject j=new JsonObject();j.addProperty("status",status);j.addProperty("scope","Original production HUD/editor framebuffers. Automated normal input dispatch; fixture-controlled assignment, health and accepted damage. No natural spawn, human-play, Store It, backpack, Better Combat or legacy coexistence claim.");j.addProperty("boot",BOOT);j.addProperty("commit",System.getenv("GITHUB_SHA"));j.addProperty("run",System.getenv("GITHUB_RUN_ID"));j.addProperty("attempt",System.getenv("GITHUB_RUN_ATTEMPT"));j.addProperty("javaRuntime",System.getProperty("java.runtime.version"));j.addProperty("phase",phase);j.addProperty("expectedScreenshots",BOOT==1?11:2);j.add("captures",captures.deepCopy());j.add("events",events.deepCopy());if(identity!=null)j.add("loadedProductionArtifact",identity.deepCopy());if(state!=null)j.add("serverState",state.deepCopy());if(failure!=null)j.addProperty("error",failure);return j;}
     private static void write(String status)throws Exception{Files.createDirectories(directory);Files.writeString(directory.resolve("client-"+BOOT+".json"),StellarConfig.GSON.toJson(manifest(status)));}
-    private static void finish(){try{require(captures.size()==(BOOT==1?10:2)&&"complete".equals(state.get("stage").getAsString()),"Incomplete real client observations");phase="complete";write("passed");Files.writeString(directory.resolve("client-"+BOOT+"-complete.json"),StellarConfig.GSON.toJson(manifest("passed")));finished=true;System.out.println("STELLAR_ONE_UP_CLIENT_COMPLETE boot="+BOOT+" screenshots="+captures.size());Minecraft.getInstance().stop();}catch(Throwable x){fail(x.toString());}}
+    private static void finish(){try{require(captures.size()==(BOOT==1?11:2)&&"complete".equals(state.get("stage").getAsString()),"Incomplete real client observations");phase="complete";write("passed");Files.writeString(directory.resolve("client-"+BOOT+"-complete.json"),StellarConfig.GSON.toJson(manifest("passed")));finished=true;System.out.println("STELLAR_ONE_UP_CLIENT_COMPLETE boot="+BOOT+" screenshots="+captures.size());Minecraft.getInstance().stop();}catch(Throwable x){fail(x.toString());}}
     private static void fail(String message){if(finished||failing)return;failing=true;failure=message;failureDeadline=System.nanoTime()+10_000_000_000L;capture=new Capture("failure.png","Failure diagnostic only: "+message,0,System.nanoTime(),true);System.err.println("STELLAR_ONE_UP_CLIENT_FAILED "+message);try{write("failed");}catch(Exception ignored){}}
     private static void stopFailed(){if(finished)return;finished=true;phase="failed";try{write("failed");}catch(Exception ignored){}Minecraft.getInstance().stop();}
     private static void require(boolean value,String message){if(!value)throw new IllegalStateException(message);}

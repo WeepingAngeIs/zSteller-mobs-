@@ -50,6 +50,9 @@ public final class OneUpGameTests {
             f.ok(Trait.ONE_UP.implemented()&&!new StellarConfig().trait(Trait.ONE_UP).enabled,"new capability must default off");
             Mob m=f.mob();f.rules.c.trait(Trait.ONE_UP).enabled=false;
             f.ok(!StellarEngine.assign(m,List.of(Trait.ONE_UP)),"disabled trait assignment refused");
+            f.rules.c.traits.remove("one_up");
+            f.ok(!f.rules.c.trait(Trait.ONE_UP).enabled&&!StellarEngine.assign(m,List.of(Trait.ONE_UP)),"omitted imported trait rule cannot implicitly enable new capability");
+            f.rules.c.traits.put("one_up",new StellarConfig.TraitRule());
             f.rules.c.trait(Trait.ONE_UP).enabled=true;
             var rule=new StellarConfig.EntityRule();rule.deny.add("one_up");f.rules.c.entities.put("minecraft:zombie",rule);
             f.ok(!StellarEngine.assign(m,List.of(Trait.ONE_UP)),"entity denial wins");
@@ -66,11 +69,11 @@ public final class OneUpGameTests {
         try(Fixture f=new Fixture(h)){
             Mob m=f.armed();try(HealObserver events=new HealObserver(m,false,true)){
                 m.setHealth(m.getMaxHealth()*.25f);StellarEngine.tick(m);
-                f.ok(events.calls==0&&!StellarEngine.state(m).oneUpSpent,"exactly 25 percent cannot activate");
+                f.ok(events.calls==0&&!StellarEngine.state(m).tag().getBoolean("oneUpSpent"),"exactly 25 percent cannot activate");
                 m.setHealth(m.getMaxHealth()*.25f-.01f);StellarEngine.tick(m);
                 f.ok(events.calls==1&&m.getHealth()==m.getMaxHealth(),"below 25 percent restores bounded maximum once");
                 var s=StellarEngine.state(m);
-                f.ok(s.oneUpSpent&&!s.active(Trait.ONE_UP)&&s.disabled.contains(Trait.ONE_UP),"used charge is inactive and gray");
+                f.ok(s.tag().getBoolean("oneUpSpent")&&!s.active(Trait.ONE_UP)&&s.disabled.contains(Trait.ONE_UP),"used charge is inactive and gray");
                 f.ok(m.getPersistentData().getCompound(MobState.KEY).getBoolean("oneUpSpent"),"charge consumed before reentrant hook");
                 m.setHealth(1);for(int i=0;i<10;i++)StellarEngine.tick(m);
                 f.ok(events.calls==1&&m.getHealth()==1,"duplicate ticks cannot grant another life");
@@ -82,11 +85,11 @@ public final class OneUpGameTests {
         try(Fixture f=new Fixture(h)){
             Mob m=f.armed();m.setHealth(1);var r=f.rules.c.trait(Trait.ONE_UP);r.chance=0;r.cooldownTicks=40;
             StellarEngine.tick(m);var s=StellarEngine.state(m);long now=m.level().getGameTime();
-            f.ok(m.getHealth()==1&&!s.oneUpSpent&&s.cooldowns.get(Trait.ONE_UP)==now+40,"failed chance records bounded retry deadline");
-            r.chance=1;StellarEngine.tick(m);f.ok(m.getHealth()==1&&!s.oneUpSpent,"chance edit does not skip active cooldown");
+            f.ok(m.getHealth()==1&&!s.tag().getBoolean("oneUpSpent")&&s.cooldowns.get(Trait.ONE_UP)==now+40,"failed chance records bounded retry deadline");
+            r.chance=1;StellarEngine.tick(m);f.ok(m.getHealth()==1&&!s.tag().getBoolean("oneUpSpent"),"chance edit does not skip active cooldown");
             s.cooldowns.put(Trait.ONE_UP,now);s.save(m);r.enabled=false;StellarEngine.tick(m);
-            f.ok(m.getHealth()==1&&!s.oneUpSpent,"disabled global trait cannot heal existing holder");
-            r.enabled=true;StellarEngine.tick(m);f.ok(m.getHealth()==m.getMaxHealth()&&s.oneUpSpent,"eligible expiry/chance control activates");
+            f.ok(m.getHealth()==1&&!s.tag().getBoolean("oneUpSpent"),"disabled global trait cannot heal existing holder");
+            r.enabled=true;StellarEngine.tick(m);f.ok(m.getHealth()==m.getMaxHealth()&&s.tag().getBoolean("oneUpSpent"),"eligible expiry/chance control activates");
             f.done("chance_cooldown_disable");
         }
     }
@@ -95,13 +98,13 @@ public final class OneUpGameTests {
         try(Fixture f=new Fixture(h)){
             Mob a=f.armed(),b=f.armed();a.setHealth(1);b.setHealth(1);f.rules.c.maxEffectsPerTick=1;
             StellarEngine.tick(a);StellarEngine.tick(b);
-            f.ok(StellarEngine.state(a).oneUpSpent&&!StellarEngine.state(b).oneUpSpent&&b.getHealth()==1,"shared per-level per-tick budget is respected");
+            f.ok(StellarEngine.state(a).tag().getBoolean("oneUpSpent")&&!StellarEngine.state(b).tag().getBoolean("oneUpSpent")&&b.getHealth()==1,"shared per-level per-tick budget is respected");
             StellarEngine.reset();f.rules.c.maxEffectsPerTick=32;
             Mob capped=f.armed();capped.getAttribute(Attributes.MAX_HEALTH).setBaseValue(800);capped.setHealth(10);f.rules.c.maxHealth=100;
             try(HealObserver amplified=new HealObserver(capped,false,false)){amplified.multiplier=3;StellarEngine.tick(capped);f.ok(amplified.calls==1,"real healing event multiplier exercised");}
             f.ok(capped.getHealth()==100&&capped.getMaxHealth()==800,"external health above cap never bypasses recovery cap or rewrites attributes");
             Mob aboveCap=f.armed();aboveCap.getAttribute(Attributes.MAX_HEALTH).setBaseValue(800);aboveCap.setHealth(150);StellarEngine.tick(aboveCap);
-            f.ok(aboveCap.getHealth()==150&&!StellarEngine.state(aboveCap).oneUpSpent,"recovery never lowers already higher health to the cap");
+            f.ok(aboveCap.getHealth()==150&&!StellarEngine.state(aboveCap).tag().getBoolean("oneUpSpent"),"recovery never lowers already higher health to the cap");
             f.done("effect_budget_and_health_cap");
         }
     }
@@ -111,12 +114,12 @@ public final class OneUpGameTests {
             Mob canceled=f.armed();canceled.setHealth(1);
             try(HealObserver events=new HealObserver(canceled,true,true)){
                 StellarEngine.tick(canceled);StellarEngine.tick(canceled);
-                f.ok(events.calls==1&&canceled.getHealth()==1&&StellarEngine.state(canceled).oneUpSpent,"canceled healing is honored and cannot retry or reenter");
+                f.ok(events.calls==1&&canceled.getHealth()==1&&StellarEngine.state(canceled).tag().getBoolean("oneUpSpent"),"canceled healing is honored and cannot retry or reenter");
             }
             Mob dead=f.armed();dead.setHealth(0);StellarEngine.tick(dead);
-            f.ok(dead.getHealth()==0&&!StellarEngine.state(dead).oneUpSpent,"dead entities never revive");
+            f.ok(dead.getHealth()==0&&!StellarEngine.state(dead).tag().getBoolean("oneUpSpent"),"dead entities never revive");
             Mob removed=f.armed();removed.setHealth(1);removed.discard();StellarEngine.tick(removed);
-            f.ok(removed.getHealth()==1&&!StellarEngine.state(removed).oneUpSpent,"removed entities never recover");
+            f.ok(removed.getHealth()==1&&!StellarEngine.state(removed).tag().getBoolean("oneUpSpent"),"removed entities never recover");
             f.done("healing_cancel_dead_removed");
         }
     }
@@ -124,12 +127,12 @@ public final class OneUpGameTests {
     public static void one_up_state_is_fail_closed_and_keeps_spent_latch(GameTestHelper h){
         try(Fixture f=new Fixture(h)){
             MobState fresh=new MobState(List.of(Trait.ONE_UP,Trait.BULWARK));CompoundTag valid=fresh.tag();
-            MobState armed=MobState.load(valid);f.ok(armed!=null&&armed.active(Trait.ONE_UP)&&!armed.oneUpSpent,"explicit unspent marker survives serialization");
+            MobState armed=MobState.load(valid);f.ok(armed!=null&&armed.active(Trait.ONE_UP)&&!armed.tag().getBoolean("oneUpSpent"),"explicit unspent marker survives serialization");
             CompoundTag old=valid.copy();old.remove("oneUpSpent");CompoundTag unchanged=old.copy();MobState loaded=MobState.load(old);
             f.ok(loaded!=null&&!loaded.traits.contains(Trait.ONE_UP)&&loaded.active(Trait.BULWARK)&&old.equals(unchanged),"old unsupported marker cannot arm and read does not rewrite NBT");
             old.putString("oneUpSpent","false");f.ok(!MobState.load(old).traits.contains(Trait.ONE_UP),"malformed marker cannot arm");
             valid.putBoolean("oneUpSpent",true);valid.remove("disabled");loaded=MobState.load(valid);
-            f.ok(loaded.oneUpSpent&&!loaded.active(Trait.ONE_UP),"spent latch wins even if disabled list is missing");
+            f.ok(loaded.tag().getBoolean("oneUpSpent")&&!loaded.active(Trait.ONE_UP),"spent latch wins even if disabled list is missing");
             Mob m=f.armed();m.setHealth(1);StellarEngine.tick(m);
             f.ok(StellarEngine.assign(m,List.of(Trait.BULWARK)),"explicit trait removal accepted");
             f.ok(m.getPersistentData().getCompound(MobState.KEY).getBoolean("oneUpSpent"),"removing trait retains spent history");
@@ -144,10 +147,10 @@ public final class OneUpGameTests {
             long seed=0;while(seed<100000&&RandomSource.create(seed).nextDouble()>=.25)seed++;
             f.ok(seed<100000,"deterministic fade-success input found");m.setHealth(m.getMaxHealth()*.28f);m.getRandom().setSeed(seed);m.invulnerableTime=0;
             f.ok(m.hurt(attacker.damageSources().mobAttack(attacker),.5f),"real damage entry accepted");var s=StellarEngine.state(m);
-            f.ok(s.disabled.contains(Trait.ONE_UP)&&!s.oneUpSpent,"accepted low-health hit faded unused 1UP");
+            f.ok(s.disabled.contains(Trait.ONE_UP)&&!s.tag().getBoolean("oneUpSpent"),"accepted low-health hit faded unused 1UP");
             m.setHealth(1);StellarEngine.tick(m);
-            f.ok(m.getHealth()==1&&!s.oneUpSpent,"fade disables recovery mechanics before next tick");
-            MobState saved=MobState.load(s.tag());f.ok(!saved.active(Trait.ONE_UP)&&!saved.oneUpSpent,"unused faded charge remains inactive after serialization");
+            f.ok(m.getHealth()==1&&!s.tag().getBoolean("oneUpSpent"),"fade disables recovery mechanics before next tick");
+            MobState saved=MobState.load(s.tag());f.ok(!saved.active(Trait.ONE_UP)&&!saved.tag().getBoolean("oneUpSpent"),"unused faded charge remains inactive after serialization");
             f.done("accepted_damage_fade_disables_one_up");
         }
     }

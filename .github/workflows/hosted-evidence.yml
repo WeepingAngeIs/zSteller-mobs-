@@ -50,9 +50,10 @@ jobs:
         run: |
           set -o pipefail
           gradle --no-daemon "-PstellarEvidenceJar=$(realpath build/libs/stellar-mobs-0.1.0-test.3.jar)" runOneUpGameTestServer 2>&1 | tee evidence-output/one-up-gametest.log
+          python3 ci/one-up-headless.py
       - name: Real client, normal entity ticks and separate process restart
         id: client
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.headless.outcome == 'success' }}
         timeout-minutes: 22
         run: bash ci/one-up-evidence.sh
       - name: Validate scoped outcomes and original evidence
