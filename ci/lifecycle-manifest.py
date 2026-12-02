@@ -160,6 +160,10 @@ if IS_LEGACY:
 else:
     require(set(subject.get('traits', [])) == {'bulwark', 'regen'} and subject.get('disabled') == ['regen']
             and subject.get('nextFade', 0) > checkpoint.get('gameTime', 0), 'Nontrivial faded state/cooldown was not persisted')
+    control = first.get('snapshotNumberControl', {})
+    require(control.get('typedSnapshotEqual') is True and control.get('liveFloatBits') == control.get('parsedFloatBits')
+            and control.get('liveNumberClass') == 'java.lang.Float'
+            and control.get('legacyUntypedEquality') is False, 'Hosted exact-float JSON observer control is missing or inconclusive')
 
 files = []
 for path in sorted(ROOT.rglob('*')):

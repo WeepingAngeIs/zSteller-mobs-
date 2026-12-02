@@ -85,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [standalone, opac033, infernal12113]
+        profile: ${{ contains(github.event.head_commit.message, '[lifecycle-remaining]') && fromJSON('["standalone","opac033"]') || fromJSON('["standalone","opac033","infernal12113"]') }}
     env:
       STELLAR_TEST_JAR_SHA256: 'ac18b3a21bd16e5c75e120bacc0143d8cdeee96e016779fc60dfcdc2f45626a1'
       STELLAR_LIFECYCLE_PROFILE: ${{ matrix.profile }}

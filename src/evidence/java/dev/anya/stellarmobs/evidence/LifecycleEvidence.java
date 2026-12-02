@@ -55,7 +55,7 @@ public final class LifecycleEvidence {
     private static ServerPlayer player;
     private static ServerLevel level;
     private static Mob oldControl, selected;
-    private static JsonObject metadata, baseline, oldExpected, checkpoint, restartComparison;
+    private static JsonObject metadata, baseline, oldExpected, checkpoint, restartComparison, snapshotNumberControl;
     private static String stage="waiting_login", transition, profile;
     private static boolean legacy, initialized, finished;
     private static long started, stageStart;
@@ -287,6 +287,17 @@ public final class LifecycleEvidence {
             require(selected.getPersistentData().getCompound(MobState.KEY).getLong("nextFade")==level.getGameTime()+600,"Actual failed damage roll did not record its cooldown deadline");
             selected.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
             check("nontrivial_state_prepared_by_real_damage_hits",true);
+            // A live JsonPrimitive(Float) and its parsed decimal can compare
+            // unequal as doubles while representing exactly the same float.
+            // Exercise that observer control on the hosted JVM, without
+            // changing the entity, to distinguish it from a persistence defect.
+            JsonObject live=entity(selected),parsed=JsonParser.parseString(live.toString()).getAsJsonObject();
+            snapshotNumberControl=new JsonObject();snapshotNumberControl.addProperty("liveNumberClass",live.get("health").getAsNumber().getClass().getName());snapshotNumberControl.addProperty("parsedNumberClass",parsed.get("health").getAsNumber().getClass().getName());
+            snapshotNumberControl.addProperty("liveFloatAsDouble",live.get("health").getAsNumber().doubleValue());snapshotNumberControl.addProperty("parsedDecimalAsDouble",parsed.get("health").getAsNumber().doubleValue());
+            snapshotNumberControl.addProperty("legacyUntypedEquality",Objects.equals(live.get("health"),parsed.get("health")));
+            snapshotNumberControl.addProperty("liveFloatBits",Float.floatToIntBits(live.get("health").getAsFloat()));snapshotNumberControl.addProperty("parsedFloatBits",Float.floatToIntBits(parsed.get("health").getAsFloat()));
+            snapshotNumberControl.addProperty("typedSnapshotEqual",equalPersisted(live,parsed));
+            check("snapshot_json_roundtrip_preserves_exact_float_bits",equalPersisted(live,parsed));
         } else check("legacy_owned_subject_from_actual_published_mod",!selected.getPersistentData().getString("InfernalMobsMod").equals("notInfernal")&&!selected.getPersistentData().contains(MobState.KEY));
         stage="ready_persisted";saveCheckpoint();writeReport();
     }
@@ -302,15 +313,21 @@ public final class LifecycleEvidence {
     }
     private static void verifyRestart() throws Exception {
         require(config().equals(checkpoint.getAsJsonObject("config"))&&disk().get("sha256").equals(checkpoint.getAsJsonObject("disk").get("sha256")),"Config was not retained across the actual restart");
-        require(equalPersisted(entity(selected),checkpoint.getAsJsonObject("selected")),"Selected mob state/health/attributes changed across restart");verifyOld();
+        JsonObject actual=entity(selected);boolean same=equalPersisted(actual,checkpoint.getAsJsonObject("selected"));
+        // Retain the compared instant even if a later normal-stop report runs.
+        restartComparison=new JsonObject();restartComparison.addProperty("passed",same);restartComparison.addProperty("beforeBoot",checkpoint.get("bootNonce").getAsString());restartComparison.addProperty("afterBoot",NONCE);restartComparison.addProperty("beforePid",checkpoint.get("processId").getAsLong());restartComparison.addProperty("afterPid",ProcessHandle.current().pid());
+        restartComparison.add("before",checkpoint.get("selected").deepCopy());restartComparison.add("after",actual);restartComparison.addProperty("configDiskSha256",disk().get("sha256").getAsString());
+        require(same,"Selected mob state/health/attributes changed across restart");verifyOld();
         require(level.getGameTime()>=checkpoint.get("gameTime").getAsLong(),"Saved world clock regressed");
-        restartComparison=new JsonObject();restartComparison.addProperty("passed",true);restartComparison.addProperty("beforeBoot",checkpoint.get("bootNonce").getAsString());restartComparison.addProperty("afterBoot",NONCE);restartComparison.addProperty("beforePid",checkpoint.get("processId").getAsLong());restartComparison.addProperty("afterPid",ProcessHandle.current().pid());
-        restartComparison.add("before",checkpoint.get("selected").deepCopy());restartComparison.add("after",entity(selected));restartComparison.addProperty("configDiskSha256",disk().get("sha256").getAsString());
         check("real_process_restart_config_uuid_traits_health_attributes_and_deadline",true);
     }
     private static boolean equalPersisted(JsonObject actual,JsonObject expected) {
-        for(String key:List.of("uuid","type","persistentData","health","maxHealth","attributes","stellarOwned","checked","legacyOwned"))
+        for(String key:List.of("uuid","type","persistentData","attributes","stellarOwned","checked","legacyOwned"))
             if(!Objects.equals(actual.get(key),expected.get(key)))return false;
+        // Health is a Minecraft float. Compare its exact bits after parsing,
+        // with no tolerance and without promoting differently typed Numbers.
+        for(String key:List.of("health","maxHealth"))
+            if(Float.floatToIntBits(actual.get(key).getAsFloat())!=Float.floatToIntBits(expected.get(key).getAsFloat()))return false;
         return actual.get("alive").getAsBoolean();
     }
     private static JsonObject entity(Mob mob) {
@@ -338,6 +355,7 @@ public final class LifecycleEvidence {
         Files.createDirectories(DIR);JsonObject report=new JsonObject();report.addProperty("status",errors.isEmpty()?(finished?"passed":"running"):"failed");report.addProperty("scope","Actual NaturalSpawner events and a normal save/stop plus separate server JVM; generated fixture preset transitions are not editor tests.");
         report.addProperty("boot",BOOT);report.addProperty("bootNonce",NONCE);report.addProperty("processId",ProcessHandle.current().pid());report.addProperty("profile",profile);report.addProperty("stage",stage);
         if(metadata!=null)report.add("metadata",metadata.deepCopy());if(baseline!=null)report.add("initialConfig",baseline.deepCopy());report.add("fixtureSetups",setups.deepCopy());report.add("checks",checks.deepCopy());report.add("events",events.deepCopy());report.add("errors",errors.deepCopy());if(initialized)report.add("lastState",state());if(checkpoint!=null)report.add("checkpoint",checkpoint.deepCopy());if(restartComparison!=null)report.add("restartComparison",restartComparison.deepCopy());
+        if(snapshotNumberControl!=null)report.add("snapshotNumberControl",snapshotNumberControl.deepCopy());
         Files.writeString(DIR.resolve("server-"+BOOT+".json"),StellarConfig.GSON.toJson(report));
     }
     private static void require(boolean condition,String message){if(!condition)throw new IllegalStateException(message);}

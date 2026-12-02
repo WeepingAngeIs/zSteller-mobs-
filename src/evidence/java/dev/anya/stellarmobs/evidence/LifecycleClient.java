@@ -50,7 +50,12 @@ public final class LifecycleClient {
             if(mc.player==null||mc.level==null)return;
             if(mc.screen!=null)GLFW.glfwSetCursorPos(mc.getWindow().getWindow(),mc.getWindow().getScreenWidth()-3-(ticks&1),mc.getWindow().getScreenHeight()-3);
             else {mc.player.setYRot(0);mc.player.setXRot(0);mc.player.yRotO=0;mc.player.xRotO=0;}
-            if(!configured){if(warmup==0)warmup=System.nanoTime();if(System.nanoTime()-warmup<20_000_000_000L)return;configure(mc);plan();configured=true;}
+            if(!configured){
+                // Observe an early server failure before its normal diagnostic
+                // shutdown; do not spend the whole client timeout at disconnect.
+                if(System.nanoTime()-lastPoll>1_000_000_000L){lastPoll=System.nanoTime();LifecycleEvidence.request("status");}
+                if(warmup==0)warmup=System.nanoTime();if(System.nanoTime()-warmup<20_000_000_000L)return;configure(mc);plan();configured=true;
+            }
             if(polling&&System.nanoTime()-lastPoll>1_000_000_000L){lastPoll=System.nanoTime();LifecycleEvidence.request("status");}
             if(current==null){if(steps.isEmpty()){finish();return;}current=steps.removeFirst();current.began=System.nanoTime();phase=current.name;log("step_started",phase);current.start.run();}
             require(System.nanoTime()-current.began<current.limit,"Lifecycle client step timed out: "+phase);
