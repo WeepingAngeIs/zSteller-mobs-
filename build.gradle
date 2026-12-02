@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.149'
 }
 group = 'dev.anya.stellarmobs'
-version = '0.1.0-test.4'
+version = '0.1.0-test.5'
 base { archivesName = 'stellar-mobs' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 repositories { mavenCentral(); maven { url='https://api.modrinth.com/maven' } }
@@ -153,6 +153,7 @@ neoForge {
             gameDirectory = file('runs/editor-server')
             programArgument '--nogui'
             systemProperty 'stellarmobs.evidence.editor', 'true'
+            systemProperty 'stellarmobs.evidence.editorVisibility', project.hasProperty('editorVisibility') ? 'true' : 'false'
             jvmArgument '-Xmx2G'
         }
         editorFlowClient {
@@ -161,6 +162,7 @@ neoForge {
             loadedMods = [mods.stellarmobsevidence]
             gameDirectory = file('runs/editor-client')
             systemProperty 'stellarmobs.evidence.editor', 'true'
+            systemProperty 'stellarmobs.evidence.editorVisibility', project.hasProperty('editorVisibility') ? 'true' : 'false'
             systemProperty 'stellarmobs.evidence.editor.expectFix', project.hasProperty('editorExpectFix') ? 'true' : 'false'
             programArguments.addAll '--width', '1280', '--height', '960', '--username', 'StellarEditor', '--quickPlayMultiplayer', '127.0.0.1:25565'
             jvmArgument '-Xmx2G'

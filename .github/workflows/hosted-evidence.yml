@@ -8,6 +8,70 @@ concurrency:
   group: stellar-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  editor-world-visibility:
+    if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[editor-visible]') }}
+    name: Compact editor world visibility and native Apply Reload
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ALSOFT_DRIVERS: 'null'
+      STELLAR_EDITOR_PROFILE: 'standalone'
+      STELLAR_EDITOR_EXPECT_FIX: 'true'
+      STELLAR_EDITOR_VISIBILITY: 'true'
+      STELLAR_EDITOR_SUBJECT_JAR: 'build/libs/stellar-mobs-0.1.0-test.5.jar'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retain exact test.4 for byte comparison only
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 15596059896
+          run-id: 46867854508
+          github-token: ${{ github.token }}
+          path: baseline
+          merge-multiple: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Build the scoped presentation candidate
+        id: build
+        run: |
+          mkdir -p evidence-output
+          set -o pipefail
+          java -version 2> evidence-output/java-version.txt
+          gradle --no-daemon jar 2>&1 | tee evidence-output/editor-visibility-build.log
+          python3 ci/editor-visibility-build.py
+      - name: Render all tabs and use native controls at scales 2 and 4
+        id: client
+        timeout-minutes: 20
+        run: bash ci/editor-flow-evidence.sh
+      - name: Validate original frames, clear world margins and authoritative saves
+        if: always()
+        env:
+          STELLAR_OUTCOME_BUILD: ${{ steps.build.outcome }}
+          STELLAR_OUTCOME_CLIENT: ${{ steps.client.outcome }}
+        run: python3 ci/editor-visibility-manifest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stellar-editor-visibility-evidence-${{ github.sha }}
+          path: evidence-output/
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: stellar-mobs-test-jar-${{ github.sha }}
+          path: build/libs/stellar-mobs-0.1.0-test.5.jar
+          retention-days: 30
+          if-no-files-found: error
   worn-ineligible-identity:
     if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[worn-ineligible]') }}
     name: Exact test.4 ineligible worn identity and conservation
@@ -284,7 +348,7 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
   build-and-evidence:
-    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]') || contains(github.event.head_commit.message, '[worn-backpack]') || contains(github.event.head_commit.message, '[worn-ineligible]'))) }}
+    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]') || contains(github.event.head_commit.message, '[worn-backpack]') || contains(github.event.head_commit.message, '[worn-ineligible]') || contains(github.event.head_commit.message, '[editor-visible]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

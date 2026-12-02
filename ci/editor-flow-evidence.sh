@@ -17,6 +17,9 @@ esac
 if [ "${STELLAR_EDITOR_EXPECT_FIX:-false}" = 'true' ]; then
   gradle_args+=(-PeditorExpectFix)
 fi
+if [ "${STELLAR_EDITOR_VISIBILITY:-false}" = 'true' ]; then
+  gradle_args+=(-PeditorVisibility)
+fi
 mkdir -p evidence-output/editor runs/editor-server
 cat > runs/editor-server/eula.txt <<'EOF'
 eula=true

@@ -58,7 +58,7 @@ public final class StellarAdminScreen extends Screen {
 
     @Override protected void init() {
         clearWidgets();labels.clear();inputErrors.clear();
-        pw=Math.min(width-8,690);ph=Math.min(height-8,386);px=(width-pw)/2;py=(height-ph)/2;
+        pw=Math.min(width-40,560);ph=Math.min(height-48,340);px=(width-pw)/2;py=(height-ph)/2;
         cy=py+52;footerY=py+ph-24;bottom=footerY-15;
         int tabW=(pw-20)/Tab.values().length;
         for(int i=0;i<Tab.values().length;i++) {
@@ -229,12 +229,10 @@ public final class StellarAdminScreen extends Screen {
         return super.mouseScrolled(mouseX,mouseY,horizontal,vertical);
     }
     @Override public void renderBackground(GuiGraphics g,int mouseX,int mouseY,float partialTick) {
-        // render() draws the vanilla backdrop before custom content. Screen.render()
-        // calls this hook again before its widgets; a second blur would blur our labels.
+        // Keep the live world clear outside the compact panel. Screen.render()
+        // also calls this hook; neither pass should blur or dim the whole world.
     }
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partialTick) {
-        super.renderBackground(g,mouseX,mouseY,partialTick);
-        g.fill(0,0,width,height,0xB40B1020);
         g.fillGradient(px,py,px+pw,py+ph,0xFF272137,0xFF171F31);
         g.fill(px,py,px+pw,py+2,0xFFF4B5D5);g.fill(px,py+ph-1,px+pw,py+ph,0xFF8CBECB);
         g.fill(px,py,px+1,py+ph,0xFF69536F);g.fill(px+pw-1,py,px+pw,py+ph,0xFF69536F);

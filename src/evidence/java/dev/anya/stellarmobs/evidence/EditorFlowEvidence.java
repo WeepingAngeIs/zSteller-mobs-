@@ -174,6 +174,9 @@ public final class EditorFlowEvidence {
         MinecraftServer server = player.serverLevel().getServer();
         Path working = Path.of("").toRealPath();
         if (!synthetic(player) || !"true".equalsIgnoreCase(System.getenv("GITHUB_ACTIONS"))
+                || !"github-hosted".equals(System.getenv("RUNNER_ENVIRONMENT"))
+                || !"WeepingAngeIs/zSteller-mobs-".equals(System.getenv("GITHUB_REPOSITORY"))
+                || !"refs/heads/codex/stellar-mobs-20261130".equals(System.getenv("GITHUB_REF"))
                 || !(server instanceof DedicatedServer)
                 || !"127.0.0.1".equals(server.getLocalIp())
                 || !"editor-server".equals(working.getFileName().toString())
@@ -208,6 +211,21 @@ public final class EditorFlowEvidence {
             for (int y = 65; y < 72; y++) fixtureLevel.setBlockAndUpdate(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
             fixtureLevel.setBlockAndUpdate(new BlockPos(x, 72, z),
                     ((x == -3 || x == 3) && z % 3 == 0 ? Blocks.SEA_LANTERN : Blocks.PINK_CONCRETE).defaultBlockState());
+        }
+        if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility")) {
+            // Generated public fixture geometry gives the world margins readable
+            // texture and depth. No player world, external pack or image is used.
+            for (int x = -12; x <= 12; x++) for (int z = -3; z <= 14; z++)
+                fixtureLevel.setBlockAndUpdate(new BlockPos(x, 64, z),
+                        ((Math.floorMod(x + z, 4) == 0) ? Blocks.MOSS_BLOCK : Blocks.SMOOTH_QUARTZ).defaultBlockState());
+            for (int x = -12; x <= 12; x++) for (int y = 65; y <= 75; y++)
+                fixtureLevel.setBlockAndUpdate(new BlockPos(x, y, 12),
+                        (y == 68 || y == 72 ? Blocks.CHISELED_STONE_BRICKS : Blocks.BRICKS).defaultBlockState());
+            for (int x : new int[]{-8, -5, 5, 8}) for (int y = 65; y <= 73; y++) {
+                fixtureLevel.setBlockAndUpdate(new BlockPos(x, y, 9),
+                        (y == 73 ? Blocks.SEA_LANTERN : x < 0 ? Blocks.PINK_CONCRETE : Blocks.CYAN_CONCRETE).defaultBlockState());
+                fixtureLevel.setBlockAndUpdate(new BlockPos(x + (x < 0 ? -1 : 1), y, 10), Blocks.OAK_LOG.defaultBlockState());
+            }
         }
         // Creative mode prevents this synthetic observer from provoking combat.
         // It does not grant operator permission; the actual account is exactly op2.
@@ -249,6 +267,11 @@ public final class EditorFlowEvidence {
         info.add("versions", versions);
         requireVersion(versions, "minecraft", "1.21.1");
         requireVersion(versions, "neoforge", "21.1.249");
+        if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility")) {
+            requireVersion(versions, "stellarmobs", "0.1.0-test.5");
+            if (!versions.keySet().equals(Set.of("minecraft", "neoforge", "stellarmobs", "stellarmobsevidence")))
+                throw new IllegalStateException("Unexpected dependency in the approved standalone editor fixture: " + versions.keySet());
+        }
         if (Runtime.version().feature() != 21) throw new IllegalStateException("Expected Java 21");
         String profile = System.getenv("STELLAR_EDITOR_PROFILE");
         if (!Set.of("standalone", "opac033").contains(Objects.toString(profile, "")))

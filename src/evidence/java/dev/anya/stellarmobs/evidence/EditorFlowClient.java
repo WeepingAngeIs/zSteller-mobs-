@@ -75,6 +75,11 @@ public final class EditorFlowClient {
     private static Capture capture;
     private static boolean captureWritten;
     private static String lastState = "";
+    private static final boolean VISIBILITY = Boolean.getBoolean("stellarmobs.evidence.editorVisibility");
+    private static boolean visibilityApplyPending, visibilityReloadPending;
+    private static int visibilityScale;
+    private static JsonObject visibilitySaved, visibilityReloaded;
+    private static long visibilitySavedSerial, visibilityReloadedSerial;
 
     private record Capture(String filename, String scenario, long earliestNanos) { }
     private static final class Step {
@@ -187,6 +192,25 @@ public final class EditorFlowClient {
                 log("production_editor_reply", sanitizedReply(reply));
             } catch (RuntimeException ex) { fail("Could not observe production reply: " + ex); }
             finally { productionEditor.accept(json); }
+            if (VISIBILITY && !failurePending && reply != null) {
+                try {
+                    if (visibilityApplyPending) {
+                        visibilityApplyPending = false;
+                        requireConfigReply(reply, true, 1, expectedRevision + 1, true);
+                        visibilitySaved = reply.deepCopy(); visibilitySavedSerial = editorSerial;
+                        expectedRevision++; accepted = reply.getAsJsonObject("config").deepCopy();
+                        EditorFlowEvidence.request("snapshot:visibility_saved_" + visibilityScale);
+                        visibilityReloadPending = true;
+                        clickReload();
+                        EditorFlowEvidence.request("snapshot:visibility_reloaded_" + visibilityScale);
+                    } else if (visibilityReloadPending) {
+                        visibilityReloadPending = false;
+                        requireConfigReply(reply, true, 1, expectedRevision, false);
+                        visibilityReloaded = reply.deepCopy(); visibilityReloadedSerial = editorSerial;
+                    }
+                } catch (Throwable ex) { fail(ex.toString()); }
+                return;
+            }
             // The real consumer has rebuilt the actual editor before rapid
             // input is delivered. Candidate checks also reload in the Saved callback.
             if (rapidArmed && !failurePending && reply != null) {
@@ -237,6 +261,7 @@ public final class EditorFlowClient {
     }
 
     private static void plan() {
+        if (VISIBILITY) { planVisibility(); return; }
         snapshot("initial", observation -> {
             require(observation.get("permissionLevel").getAsInt() == 2, "Initial operator level was not exactly 2");
             baseline = observation.getAsJsonObject("active").deepCopy();
@@ -589,7 +614,10 @@ public final class EditorFlowClient {
         KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_K));
     }
 
-    private static void clickReload() { click(button("Reload")); }
+    private static void clickReload() {
+        click(widgets().stream().filter(w -> w instanceof Button && List.of("Reload", "R").contains(w.getMessage().getString()))
+                .map(w -> (Button) w).findFirst().orElseThrow(() -> new IllegalStateException("Reload control is absent")));
+    }
 
     private static StellarAdminScreen editorScreen() {
         require(Minecraft.getInstance().screen instanceof StellarAdminScreen, "Actual production admin screen is not open");
@@ -704,6 +732,10 @@ public final class EditorFlowClient {
             entry.addProperty("guiWidth", mc.getWindow().getGuiScaledWidth()); entry.addProperty("guiHeight", mc.getWindow().getGuiScaledHeight());
             entry.add("mouseAtCapture", mouse);
             entry.add("visibleWidgets", visibleState());
+            if (VISIBILITY) {
+                entry.addProperty("originalFramebuffer", true);
+                if (mc.screen instanceof StellarAdminScreen) entry.add("layout", inspectLayout());
+            }
             entry.add("latestProductionEditorReply", sanitizedReply(lastEditor));
             entry.add("latestProductionHud", latestHud.deepCopy());
             if (latestObservation != null) entry.add("latestServerObservation", latestObservation.deepCopy());
@@ -813,7 +845,8 @@ public final class EditorFlowClient {
         result.addProperty("deliveredBaselineJarSha256", BASELINE_SHA);
         result.addProperty("testJarSha256", Objects.toString(System.getenv("STELLAR_TEST_JAR_SHA256"), "missing"));
         if (identity != null) result.add("loadedProductionArtifact", identity.deepCopy());
-        result.addProperty("expectedScreenshots", 9); result.addProperty("capturedScreenshots", captures.size());
+        result.addProperty("expectedScreenshots", VISIBILITY ? 15 : 9); result.addProperty("capturedScreenshots", captures.size());
+        result.addProperty("editorVisibilityScenario", VISIBILITY);
         result.add("captures", captures.deepCopy()); result.add("results", results.deepCopy());
         result.add("observations", observations.deepCopy()); result.addProperty("eventCount", events.size());
         result.addProperty("eventsFile", "events.jsonl"); result.addProperty("phase", phase);
@@ -827,17 +860,158 @@ public final class EditorFlowClient {
     }
     private static void finish() {
         try {
-            require(captures.size() == 9, "Screenshot sequence was incomplete");
-            require("passed".equals(results.get("pacedApplyReload").getAsString()) && "passed".equals(results.get("freshSpawnWithoutRestart").getAsString()) && "passed".equals(results.get("permissionChecks").getAsString()), "Required interaction results were incomplete");
-            require(rapidClassification != null, "Rapid interaction was not classified");
-            if (Boolean.getBoolean("stellarmobs.evidence.editor.expectFix")) require("acknowledged_and_retained".equals(rapidClassification), "Candidate still loses the rapid Apply request");
+            require(captures.size() == (VISIBILITY ? 15 : 9), "Screenshot sequence was incomplete");
+            if (VISIBILITY) {
+                require(results.has("visibilityScale2") && results.has("visibilityScale4") && "passed".equals(results.get("permissionChecks").getAsString()), "Visibility interaction sequence incomplete");
+            } else {
+                require("passed".equals(results.get("pacedApplyReload").getAsString()) && "passed".equals(results.get("freshSpawnWithoutRestart").getAsString()) && "passed".equals(results.get("permissionChecks").getAsString()), "Required interaction results were incomplete");
+                require(rapidClassification != null, "Rapid interaction was not classified");
+                if (Boolean.getBoolean("stellarmobs.evidence.editor.expectFix")) require("acknowledged_and_retained".equals(rapidClassification), "Candidate still loses the rapid Apply request");
+            }
             phase = "complete";
             writeManifest("complete", null);
             Files.writeString(directory.resolve("editor-complete.json"), StellarConfig.GSON.toJson(manifest("complete", null)));
             finished = true;
-            System.out.println("STELLAR_EDITOR_COMPLETE screenshots=" + captures.size() + " paced=passed rapid=" + rapidClassification + " permissions=passed");
+            System.out.println("STELLAR_EDITOR_COMPLETE screenshots=" + captures.size() + " scenario=" + (VISIBILITY ? "world_visibility" : "apply_reload") + " permissions=passed");
             Minecraft.getInstance().stop();
         } catch (Throwable ex) { fail(ex.toString()); }
+    }
+    /** Focused presentation regression; previous gameplay/Store It runs are not repeated. */
+    private static void planVisibility() {
+        snapshot("initial", observation -> {
+            require(observation.get("permissionLevel").getAsInt() == 2, "Expected exactly op level two");
+            baseline = observation.getAsJsonObject("active").deepCopy();
+            require(!baseline.get("enabled").getAsBoolean(), "Fresh preset must start disabled");
+            expectedRevision = baseline.get("revision").getAsLong(); accepted = baseline.deepCopy();
+            authoritative(observation, accepted);
+        });
+        visibilityScale(2);
+        visibilityScale(4);
+        editor("compact_reopen_for_permission_control", EditorFlowClient::pressK,
+                reply -> requireConfigReply(reply, false, baselineChance(), expectedRevision, false));
+        action("compact_stage_before_deop", () -> edit(true, "1.0"));
+        snapshot("nonop_before", observation -> { authoritative(observation, accepted); nonopBefore = observation.deepCopy(); });
+        server("deop", reply -> require(reply.getAsJsonObject("observation").get("permissionLevel").getAsInt() == 0, "Non-op control failed"));
+        editor("compact_nonop_apply", () -> click(button("Apply")), reply -> { permissionError(reply); visible(true, 1); });
+        snapshot("compact_nonop_after", EditorFlowClient::unchangedAfterDeop);
+        screenshot("99-compact-permission-denied.png", "Actual compact editor rejects Apply after de-op; the world remains visible and the server/disk do not change");
+        action("compact_close_denied_editor", () -> click(button("Close")));
+        editor("compact_nonop_k", EditorFlowClient::pressK, reply -> { permissionError(reply); require(Minecraft.getInstance().screen == null, "Non-op opened editor"); });
+        server("finish", reply -> { unchangedAfterDeop(reply.getAsJsonObject("observation")); results.addProperty("permissionChecks", "passed"); });
+    }
+
+    private static void visibilityScale(int scale) {
+        String prefix = "scale" + scale;
+        action(prefix + "_actual_gui_scale", () -> {
+            Minecraft mc = Minecraft.getInstance(); require(mc.screen == null, "Scale starts with the world visible");
+            mc.options.guiScale().set(scale); mc.resizeDisplay();
+            require(Math.round(mc.getWindow().getGuiScale()) == scale, "Requested GUI scale unavailable");
+            log("fixture_gui_scale", detail("scale", scale));
+        });
+        delay(prefix + "_settle_world", 800);
+        screenshot(prefix + "-00-world.png", "Unmodified live-world reference at GUI scale " + scale + "; no editor");
+        editor(prefix + "_open_k", EditorFlowClient::pressK, reply -> {
+            requireConfigReply(reply, false, baselineChance(), expectedRevision, false); visible(false, baselineChance()); inspectLayout();
+        });
+        screenshot(prefix + "-01-world-editor.png", "World settings over the live scene; native controls at GUI scale " + scale);
+        action(prefix + "_next_settings_page", () -> {
+            click(footerArrow(">")); require(!hasField("Spawn chance"), "Next settings page did not change visible fields");
+            inspectLayout();
+        });
+        action(prefix + "_wheel_returns_world_page", () -> {
+            scroll(1); require(hasField("Spawn chance"), "Native wheel failed to return to the first settings page");
+        });
+        action(prefix + "_mobs_tab", () -> click(button("Mobs")));
+        action(prefix + "_native_entity_search", () -> replaceText(field("Search Mobs"), "minecraft:iron_golem"));
+        delay(prefix + "_entity_filter_settle", 200);
+        action(prefix + "_verify_entity", () -> require("minecraft:iron_golem".equals(readScreen("selectedEntity")), "Native entity search selected the wrong portrait"));
+        screenshot(prefix + "-02-mobs.png", "Native search selected the installed iron golem portrait; compact controls leave the world visible");
+        action(prefix + "_traits_tab", () -> click(button("Traits")));
+        Object[] selected = {null};
+        action(prefix + "_native_trait_next", () -> {
+            selected[0] = readScreen("selectedTrait");
+            Button next = widgets().stream().filter(w -> w instanceof Button && w.getMessage().getString().equals(">") && w.getY() == field("Search Traits").getY())
+                    .map(w -> (Button) w).findFirst().orElseThrow();
+            click(next); require(!Objects.equals(selected[0], readScreen("selectedTrait")), "Browser next arrow did not advance");
+        });
+        action(prefix + "_native_trait_wheel", () -> {
+            scroll(1); require(Objects.equals(selected[0], readScreen("selectedTrait")), "Native trait wheel failed to return to the selected trait");
+        });
+        screenshot(prefix + "-03-traits.png", "Trait browser after native next-arrow and wheel input; footer remains separate");
+        action(prefix + "_potions_tab", () -> click(button("Potions")));
+        screenshot(prefix + "-04-potions.png", "Loaded vanilla potion browser remains readable with a clear live-world surround");
+        action(prefix + "_visuals_tab", () -> click(button("Visuals")));
+        screenshot(prefix + "-05-visuals.png", "Visual preferences remain readable without changing saved gameplay or client preferences");
+        action(prefix + "_world_tab", () -> click(button("World")));
+        editor(prefix + "_discard_navigation_draft", EditorFlowClient::clickReload,
+                reply -> { requireConfigReply(reply, false, baselineChance(), expectedRevision, false); visible(false, baselineChance()); });
+        action(prefix + "_stage_actual_edit", () -> edit(true, "1.0"));
+        pace(prefix + "_apply");
+        step(prefix + "_apply_immediate_reload", 12000, () -> {
+            visibilityScale = scale; visibilitySaved = null; visibilityReloaded = null;
+            visibilityApplyPending = true; click(button("Apply"));
+        }, () -> visibilitySaved != null && visibilityReloaded != null && observations.has("snapshot:visibility_reloaded_" + scale), () -> {
+            JsonObject saved = observations.getAsJsonObject("snapshot:visibility_saved_" + scale);
+            JsonObject reloaded = observations.getAsJsonObject("snapshot:visibility_reloaded_" + scale);
+            authoritative(saved, accepted); authoritative(reloaded, accepted); visible(true, 1); inspectLayout();
+            require(visibilityReloadedSerial > visibilitySavedSerial, "Reload lacked its own actual acknowledgment");
+            require(visibilitySaved.get("config").equals(visibilityReloaded.get("config")), "Immediate Reload changed accepted rules");
+            long gap = reloaded.get("tick").getAsLong() - saved.get("tick").getAsLong();
+            require(gap >= 0 && gap < 5, "Immediate Reload was not observed within five server ticks");
+            JsonObject result = new JsonObject(); result.addProperty("status", "passed"); result.addProperty("scale", scale);
+            result.addProperty("savedRevision", expectedRevision); result.addProperty("reloadedRevision", expectedRevision);
+            result.addProperty("savedReplySerial", visibilitySavedSerial); result.addProperty("reloadReplySerial", visibilityReloadedSerial);
+            result.addProperty("observedServerTickGap", gap); result.addProperty("savedDiskSha256", saved.getAsJsonObject("disk").get("sha256").getAsString());
+            result.addProperty("reloadedDiskSha256", reloaded.getAsJsonObject("disk").get("sha256").getAsString());
+            result.addProperty("nativeTabsSearchPagingAndWheel", true); results.add("visibilityScale" + scale, result);
+        });
+        screenshot(prefix + "-06-reloaded.png", "Native Apply saved On / 1.0, then immediate native Reload retained the revision and persisted values");
+        restoreBaseline(prefix);
+        action(prefix + "_close", () -> click(button("Close")));
+    }
+
+    private static EditBox field(String label) {
+        return widgets().stream().filter(w -> w instanceof EditBox && label.equals(w.getMessage().getString())).map(w -> (EditBox) w).findFirst().orElseThrow();
+    }
+    private static boolean hasField(String label) { return widgets().stream().anyMatch(w -> w instanceof EditBox && label.equals(w.getMessage().getString())); }
+    private static Button footerArrow(String text) {
+        int y = button("Close").getY();
+        return widgets().stream().filter(w -> w instanceof Button && text.equals(w.getMessage().getString()) && w.getY() == y).map(w -> (Button) w).findFirst().orElseThrow();
+    }
+    private static void replaceText(EditBox field, String text) {
+        click(field); key(GLFW.GLFW_KEY_HOME); int length = field.getValue().length();
+        for (int i = 0; i < length; i++) key(GLFW.GLFW_KEY_DELETE);
+        for (char c : text.toCharArray()) character(c);
+        require(text.equals(field.getValue()), "Native text input did not reach its field");
+    }
+    private static Object readScreen(String name) {
+        try { var f = StellarAdminScreen.class.getDeclaredField(name); f.setAccessible(true); return f.get(editorScreen()); }
+        catch (ReflectiveOperationException ex) { throw new IllegalStateException("Read-only layout observation failed: " + name, ex); }
+    }
+    private static void scroll(double vertical) {
+        var screen = editorScreen(); double x = (int)readScreen("px") + (int)readScreen("pw") / 2.0;
+        double y = (int)readScreen("cy") + 38;
+        screen.afterMouseAction(); require(screen.mouseScrolled(x, y, 0, vertical), "Production screen did not handle native scroll input");
+        JsonObject input = new JsonObject(); input.addProperty("x", x); input.addProperty("y", y); input.addProperty("vertical", vertical);
+        input.addProperty("dispatch", "Screen.mouseScrolled; no presentation helper or widget setter"); log("native_wheel_input", input);
+    }
+    private static JsonObject inspectLayout() {
+        int x = (int)readScreen("px"), y = (int)readScreen("py"), w = (int)readScreen("pw"), h = (int)readScreen("ph");
+        Screen screen = editorScreen(); double cover = (double)w * h / ((double)screen.width * screen.height);
+        require(x >= 16 && y >= 16 && screen.width - x - w >= 16 && screen.height - y - h >= 16 && cover <= .75, "Panel leaves insufficient world margins");
+        List<AbstractWidget> list = widgets().stream().filter(v -> v.visible).toList();
+        for (int i = 0; i < list.size(); i++) {
+            AbstractWidget a = list.get(i);
+            require(a.getWidth() >= 18 && a.getHeight() >= 18 && a.getX() >= x && a.getY() >= y && (a.getX() + a.getWidth()) <= x + w && (a.getY() + a.getHeight()) <= y + h, "Control outside compact panel");
+            for (int j = i + 1; j < list.size(); j++) {
+                AbstractWidget b = list.get(j);
+                require(a.getX() >= (b.getX() + b.getWidth()) || b.getX() >= (a.getX() + a.getWidth()) || a.getY() >= (b.getY() + b.getHeight()) || b.getY() >= (a.getY() + a.getHeight()), "Overlapping controls: " + a.getMessage().getString() + " / " + b.getMessage().getString());
+            }
+        }
+        JsonObject result = new JsonObject(); result.addProperty("x", x); result.addProperty("y", y); result.addProperty("width", w); result.addProperty("height", h);
+        result.addProperty("screenWidth", screen.width); result.addProperty("screenHeight", screen.height); result.addProperty("coveredFraction", cover);
+        result.addProperty("tab", Objects.toString(readScreen("tab"))); result.addProperty("controlsWithinPanel", true); result.addProperty("controlsDoNotOverlap", true);
+        result.addProperty("readOnlyObservation", true); return result;
     }
     private static void fail(String message) {
         if (finished || failurePending) return;

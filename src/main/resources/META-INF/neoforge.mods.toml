@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 [[mods]]
 modId="stellarmobs"
-version="0.1.0-test.4"
+version="0.1.0-test.5"
 displayName="Stellar Mobs"
 authors="Anya"
 description='''Original configurable miniboss traits, a focused animated HUD, and safe Disarm. Test candidate; legacy cutover requires parity review.'''
