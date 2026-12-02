@@ -16,9 +16,9 @@ import static dev.anya.stellarmobs.disarm.DisarmResult.Status.*;
  */
 public final class DisarmService {
     private static final AttemptGate<UUID> ATTEMPTS = new AttemptGate<>(4096);
-    public static final boolean VERIFIED_WORN_BACKPACK_ADAPTER = false;
+    public static final boolean VERIFIED_WORN_BACKPACK_ADAPTER = true; // exact Store It binaries only; runtime gates still apply
     public static final boolean DURABLE_PROTECTED_DROP_AVAILABLE = false;
-    public static final String SAFETY_STATUS = "Inventory relocation supported; unverified backpack/drop paths leave the stack in hand.";
+    public static final String SAFETY_STATUS = "Inventory relocation, then exact Store It worn-bag transaction; unavailable or protected paths leave the stack in hand.";
 
     private DisarmService() { }
 
@@ -56,9 +56,11 @@ public final class DisarmService {
                 if (inventory.selected != selected || player.getItemInHand(hand) != expected || !ItemStack.matches(expected, snapshot))
                     return DisarmResult.unchanged(STATE_CHANGED);
                 result = InventoryTransaction.move(new VanillaInventoryPort(player, hand));
+                if (result.status() == NO_SAFE_DESTINATION)
+                    result = StoreItBackpackAdapter.move(player, hand, expected, snapshot, selected);
             } catch (RuntimeException unsupportedInventory) {
-                // All production writes use the non-null backing lists. A query failing
-                // before the pair must leave the stack in hand, not crash the damage event.
+                // Ordinary writes use the non-null backing lists. The native adapter
+                // handles its own transaction errors; query failures do not crash damage.
                 return DisarmResult.unchanged(STATE_CHANGED);
             }
             if (result.moved()) {
@@ -74,7 +76,7 @@ public final class DisarmService {
 
     /** Cleanup never destroys item data: the gate contains only an id and tick. */
     public static void forget(UUID playerId) { ATTEMPTS.forget(playerId); }
-    public static void reset() { ATTEMPTS.clear(); }
+    public static void reset() { ATTEMPTS.clear(); StoreItBackpackAdapter.reset(); }
 
     private static final class VanillaInventoryPort implements InventoryTransaction.Port<ItemStack> {
         private final Inventory inventory;

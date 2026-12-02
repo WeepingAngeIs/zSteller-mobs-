@@ -66,8 +66,8 @@ public final class InventoryTransaction {
             }
             return new DisarmResult(MOVED_TO_INVENTORY, slot);
         }
-        // No verified worn-backpack transaction or durable escrow transaction exists yet.
-        // The explicit fail-safe is to leave the original stack in its original hand.
+        // This transaction owns only the ordinary inventory. The service may now
+        // try its exact-version native backpack adapter; otherwise keep the hand.
         return DisarmResult.unchanged(NO_SAFE_DESTINATION);
     }
 }
