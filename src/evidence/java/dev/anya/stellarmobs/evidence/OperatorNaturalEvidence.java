@@ -117,7 +117,8 @@ public final class OperatorNaturalEvidence {
                 "Native operator settings/revision not active at phase boundary");
         require(c.maxActivePerLevel == 1 && c.maxHealth == 24, "Native operator caps differ");
         require(c.validate().isEmpty() && c.blockWhenLegacyInstalled && !StellarEngine.legacyPresent(), "Unexpected safeguard/dependency state");
-        require(c.entities.isEmpty(), "Global chance trial unexpectedly contains per-entity overrides");
+        // Preserve the actual packaged preset, including its per-entity health
+        // and modifier rules. Each observed subject below must inherit chance.
     }
 
     private static void spawn(boolean value) {
@@ -140,7 +141,8 @@ public final class OperatorNaturalEvidence {
         Mob mob = event.getEntity();
         if (player == null || !errors.isEmpty() || mob.level() != level || !(mob instanceof Enemy)) return;
         if (!phase.equals("allowed") && !phase.equals("disabled")) return;
-        require(event.getSpawnType() == MobSpawnType.NATURAL, "Unexpected non-natural hostile in trial");
+        // Incidental passengers/reinforcements cannot substitute for NATURAL.
+        if (event.getSpawnType() != MobSpawnType.NATURAL) return;
         require(mob.getX() >= 32 && mob.getX() < 96 && mob.getZ() >= -48 && mob.getZ() < 48
                 && mob.getY() >= 65 && mob.getY() <= 70, "Natural hostile outside bounded arena");
         boolean fromSpawner = Arrays.stream(Thread.currentThread().getStackTrace())
@@ -155,8 +157,12 @@ public final class OperatorNaturalEvidence {
         record.addProperty("revision", ConfigStore.get().revision); record.addProperty("activeCount", active());
         record.addProperty("activeCap", ConfigStore.get().maxActivePerLevel); record.addProperty("healthCap", ConfigStore.get().maxHealth);
         var rule = ConfigStore.get().rule(type(mob));
+        require(rule.enabled && rule.spawnChance == -1, "Observed subject does not inherit the operator global chance");
         record.addProperty("entityChance", rule.spawnChance);
         record.addProperty("effectiveChance", rule.spawnChance >= 0 ? rule.spawnChance : ConfigStore.get().spawnChance);
+        record.addProperty("configuredBaseHealth", rule.baseHealth);
+        record.addProperty("entityHealthMultiplier", rule.healthMultiplier);
+        record.addProperty("traitHealthFactor", ConfigStore.get().healthFactor);
         if (before) {
             require(!births.containsKey(mob.getUUID()), "Repeated finalize is not another spawn");
             require(StellarEngine.eligibleForNew(mob), "Unexpected ineligible natural hostile in global trial");
@@ -194,7 +200,10 @@ public final class OperatorNaturalEvidence {
                 require(owned && checked && positive == null, "Eligible 100% natural spawn was not the single assigned subject");
                 int traits = actual.getAsJsonArray("traits").size();
                 require(traits >= ConfigStore.get().minTraits && traits <= 12, "Assigned trait count exceeds bounds");
-                double uncapped = birth.get("maxHealth").getAsDouble() * traits * ConfigStore.get().healthFactor;
+                double configuredBase = birth.get("configuredBaseHealth").getAsDouble();
+                double healthBase = configuredBase > 0 ? configuredBase : birth.get("maxHealth").getAsDouble();
+                double uncapped = healthBase * traits * birth.get("traitHealthFactor").getAsDouble()
+                        * birth.get("entityHealthMultiplier").getAsDouble();
                 require(uncapped > 24 && Math.abs(mob.getMaxHealth() - 24) < 1e-6, "Health cap was not exercised and respected");
                 actual.addProperty("uncappedDesiredHealth", uncapped);
                 actual.addProperty("authoritativeCause", "eligible inherited global chance 1.0 with active-count 0 below cap 1");
