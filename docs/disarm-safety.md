@@ -1,8 +1,9 @@
 # Disarm safety and current coverage
 
 The ordinary-inventory path and safe-in-hand fallback have demonstrated hosted
-coverage. Exact retained run, commit and JAR identity are recorded in
-[verification status](verification-status.md). These results do not establish
+coverage. Historical exact run, commit and JAR identity are recorded in
+[verification status](verification-status.md). The separate [Store It report](store-it-conservation.md)
+records the newer exact-test.3 native item and real client/restart evidence. These results do not establish
 full Unyielding compatibility or any unavailable backpack/protected-drop path.
 
 ## Implemented behavior
@@ -104,6 +105,29 @@ This is an actual Minecraft NBT save/load roundtrip, **not** a real logout,
 disconnect/reconnect, server restart, disk-write acknowledgement or crash test.
 Synthetic actors also do not establish remote-client packet handling or
 simultaneous real-player stress coverage.
+
+### Exact native Store It follow-up
+
+The test.3 [Store It conservation check](store-it-conservation.md) loaded the approved
+`anya-storage-plus-0.3.0-beta.9-camera.jar` with verified source/run/hash, alongside
+Minecraft 1.21.1 and NeoForge 21.1.249. Production Disarm bytes did not change.
+Actual normal client left-click input caused the real attack/damage events;
+no fixture call to DisarmService or manual damage event was used. The native
+bag was filled through its public Container API with named, potion, durability
+and custom-data controls. Exact components/counts, same live stack reference,
+old/new handle validity, ordinary-slot transfer and full-inventory safe refusal
+passed. Normal logout/save and a new server JVM preserved the player's entire
+inventory and all 27 occupied native bag slots; a later actual attack succeeded
+after one eligible slot was freed without deleting the filler.
+
+The combined evidence records 24 server-control observations and six original
+client frames across two scoped fixtures. Nine passing controls and one frame
+were retained from a run that later failed in screenshot cursor parking; the
+follow-up ran only the unfinished full-inventory/restart/retry sequence. The
+failed diagnostic is separately labeled. Native API controls are actual server
+API calls, while only the documented input cases are real client interactions.
+No worn-backpack insertion, protected drop, concurrent real-player stress,
+crash/save-failure recovery or Better Combat result is inferred from these passes.
 
 ### Pure-rule transaction and gate cases
 
