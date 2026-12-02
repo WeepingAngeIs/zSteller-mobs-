@@ -109,6 +109,10 @@ for boot in (1, 2):
             failures.append(f'Boot {boot} {relative}: {exc}')
     require(saved.get('normalServerProcessExit') is True and saved.get('forcedKillUsedForRestart') is False
             and len(saved.get('files', [])) >= 3, f'Boot {boot} lacks normal process/save completion')
+    saved_files = {entry.get('file'): entry for entry in saved.get('files', [])}
+    require(all(saved_files.get(name, {}).get('bytes', 0) > 0 for name in ['level.dat', 'serverconfig/stellarmobs.json'])
+            and any(entry.get('file', '').startswith('entities/') and entry.get('bytes', 0) >= 8192 for entry in saved_files.values()),
+            f'Boot {boot} is missing required nonempty saved world/config/entity data')
     require(all(s.get('config', {}).get('blockWhenLegacyInstalled') is True and s.get('fixtureSetupNotEditorEvidence') is True
                 for s in server.get('fixtureSetups', [])), 'A fixture setup disabled a legacy guard or claimed editor coverage')
     require(server.get('lastState', {}).get('config', {}).get('blockWhenLegacyInstalled') is True, 'Legacy guard is not retained')

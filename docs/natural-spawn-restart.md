@@ -36,4 +36,6 @@ The validator fails closed on missing reports, mismatched bytes, incomplete natu
 
 ## Result
 
-The fixture is prepared; a hosted result is required before any of the new checks can be called passed.
+The first focused [run 46835162731](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46835162731), fixture `cbd428770271e7dfe6561f3b2880aea98083ac5d`, completed first-boot natural assertions and original captures in all profiles: 42 standalone, 32 OPAC and 36 actual-legacy natural spawns were assessed; eight original PNGs were captured. It stopped after normal first-server shutdown because the shell inventory incorrectly asserted that every entity-region file must be nonempty. Empty region files from cleaned-up observed mobs are now recorded, while nonempty level/config data and at least one nonempty entity region remain mandatory. The second boot still must prove actual saved UUID/state recovery. This was a fixture bookkeeping failure, not a production-JAR change or a completed restart result.
+
+A complete two-boot hosted result is required before restart coverage can be called passed. The fixture must recreate its generated first world because world/player files are deliberately not uploaded for reuse.

@@ -61,8 +61,9 @@ collect() {
   cp "runs/lifecycle-server/lifecycle-evidence/server-$boot.json" "$target/server/" 2>/dev/null || true
   cp "runs/lifecycle-server/lifecycle-evidence/server-$boot-events.jsonl" "$target/server/" 2>/dev/null || true
   cp runs/lifecycle-server/lifecycle-evidence/checkpoint.json "$target/server/" 2>/dev/null || true
-  cp -a "$client_dir/runs/lifecycle-client-$boot/logs" "$target/client-logs" 2>/dev/null || true
-  cp -a runs/lifecycle-server/logs "$target/server-logs" 2>/dev/null || true
+  mkdir -p "$target/client-logs" "$target/server-logs"
+  cp -a "$client_dir/runs/lifecycle-client-$boot/logs/". "$target/client-logs/" 2>/dev/null || true
+  cp -a runs/lifecycle-server/logs/. "$target/server-logs/" 2>/dev/null || true
 }
 cleanup() {
   collect
@@ -122,10 +123,14 @@ assert len(paths) >= 3, 'No naturally spawned entity region was saved'
 files = []
 for path in paths:
     data = path.read_bytes()
-    assert data
+    # Discarded, already-observed spawns can leave empty entity-region files.
+    # Preserve those entries in the inventory; require actual saved data below.
+    assert data or path.suffix == '.mca', f'Required saved file is empty: {path.name}'
     files.append({'file': str(path.relative_to(world)), 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+assert any(p['file'].startswith('entities/') and p['bytes'] >= 8192 for p in files), 'No nonempty entity region was saved'
 out = Path(f'evidence-output/lifecycle/boot-{boot}/normal-save.json')
 out.write_text(json.dumps({'normalServerProcessExit': True, 'forcedKillUsedForRestart': False, 'boot': boot, 'files': files}, indent=2) + '\n')
+print('STELLAR_LIFECYCLE_NORMAL_SAVE', out.read_text())
 PY
 done
 test -f evidence-output/lifecycle/boot-2/server/server-2.json
