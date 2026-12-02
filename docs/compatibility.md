@@ -141,7 +141,7 @@ Known legacy persistent fields are `NeoForgeData.InfernalMobsMod` and `NeoForgeD
 
 A safe migration must be explicit, versioned, and reversible from a backup. Inspect a copied world's representative NBT first. Preserve entity UUID, type, position, AI/anger/owner state, equipment, current and maximum health, loot-related data, and all unrelated persistent fields. Record the original trait list and original source identity alongside the migration outcome.
 
-The hosted synthetic entity/player NBT roundtrips exercise Minecraft's save/load serialization in memory. They are not a copied-world migration, a real disconnect/reconnect or server restart, nor a filesystem-failure test. No actual Unyielding mob save sample was present in the inspected archive, and no automatic migration is enabled.
+The original test.1 synthetic entity/player NBT roundtrips exercise Minecraft's save/load serialization in memory. Separate exact-test.2 [lifecycle evidence](natural-spawn-restart.md) now covers real natural mobs and normal save/stop followed by another dedicated-server JVM and client, including the official published Infernal Mobs 1.21.1.3NF coexistence safeguard. Those generated fixtures are not a copied-world migration, filesystem-failure test, private golem test or proof of byte identity with the installed Unyielding legacy binary. No actual Unyielding mob save sample was present in the inspected archive, and no automatic migration is enabled.
 
 Do not automatically migrate the following:
 
