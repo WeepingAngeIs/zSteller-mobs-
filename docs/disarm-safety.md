@@ -6,7 +6,9 @@ coverage. Historical exact run, commit and JAR identity are recorded in
 records the newer exact-test.3 native item and real client/restart evidence. These results do not establish
 full Unyielding compatibility or any unavailable backpack/protected-drop path.
 
-## Implemented behavior
+The test.4 [native worn-backpack follow-up](store-it-worn-fallback.md) now adds one exact-version, plain-item transfer path with real client and normal process-restart evidence. It does not enable weapons/tools, enchanted or modded items, offhand fallback, generic backpacks or protected drops. Earlier passing evidence below remains tied to its original candidate.
+
+## Ordinary-inventory behavior
 
 `DisarmService.tryDisarm(ServerPlayer, InteractionHand)` accepts the exact attacking
 hand selected by the verified combat path. The caller remains responsible for the
@@ -41,17 +43,17 @@ cleanup on logout or server stop cannot delete an item or a recovery record.
 
 ## Explicit safe fallback and cutover gaps
 
-**A full inventory leaves the exact stack in its original hand in this build.**
-This follows the approved fallback when durable recovery cannot be made reliable.
+**A full ordinary inventory first tries the narrowly gated native Store It path in test.4.** Otherwise the exact stack stays in its original hand. Native hotbar protection is on by default; this adapter never unprotects it. The supported transaction and exact case are documented in the [worn-backpack report](store-it-worn-fallback.md).
 
 | Path | Status |
 | --- | --- |
 | Empty eligible ordinary inventory slot | Implemented; real hosted vanilla-attack and direct-service cases passed |
+| Exact Store It + native Accessories worn bag | Plain vanilla main-hand items only; native protected/full refusals, one transfer and normal reload passed in test.4 |
 | Worn Sophisticated Backpack | Not verified; no writes attempted |
 | Other or unsupported backpack | Unsupported; no writes attempted |
 | Protected floating world drop | Not enabled; no unsafe drop is spawned |
-| Recovery journal / retry queue | None; no item leaves the original save unit |
-| Full inventory at lava, liquids, void or unsafe position | Stack remains in hand; actual hosted lava/void full-inventory fixtures passed |
+| Recovery journal / retry queue | None; ordinary items and supported native worn contents belong to the same player; no world drops or external escrow |
+| Full inventory at lava, liquids, void or unsafe position | Prior unavailable-backpack safe-in-hand fixtures passed; no world drop is added. Exact native worn transfer at these locations has not been exercised |
 
 The latest available pack log identified Sophisticated Backpacks
 `1.21.1-3.26.21.2249`, but a log entry does not establish a transactional worn-backpack
@@ -73,10 +75,11 @@ file and world entity. A protected ItemEntity plus a copied stack in SavedData i
 insufficient to prove exactly-once recovery after a crash. No such path is exposed
 as an allegedly safe feature.
 
-Enabling backpack relocation or protected drops requires an exact-version adapter
-and an acknowledged transfer/recovery protocol, tested against interruption at
-each persistence boundary, pickup retries, owner access, external inventory
-interaction, logout/reload and save restoration. Until then this is a cutover gap.
+Full replacement/cutover coverage still requires testing the exact adapter and
+transfer/recovery protocol against interruption at each persistence boundary,
+pickup retries, owner access, external inventory interaction, logout/reload and
+save restoration. The test.4 normal-reload case is a bounded step toward those
+gates; it does not establish interrupted writes or protected-drop recovery.
 
 ## Verification scope
 
@@ -151,7 +154,7 @@ attempt identifiers; it is not a pending-item journal or protected-drop capacity
 test. Cleanup carries no item contents. The before/after snapshot test establishes
 conservation in the transaction model only.
 
-Worn-backpack transfer, protected drops, owner pickup and reliable recovery remain
+Generic worn-backpack transfer, protected drops, owner pickup and crash recovery remain
 unavailable. Real logout/restart, save-failure and interruption/recovery evidence
 is still required before those paths can be enabled. The tested safe fallback
 keeps the stack in its original hand. No local build/test or user instance was

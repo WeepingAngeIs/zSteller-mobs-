@@ -1,5 +1,7 @@
 # Verification status — original test.1 hosted baseline
 
+The latest **test.4** [native worn-backpack follow-up](store-it-worn-fallback.md) passed in run **46867854508** with 28 actual-server observations, three real client attacks, a normal new-JVM reload and five original frames. It is a narrow plain-vanilla-item Store It adapter; previous loaded-bag and 1UP checks were retained without re-execution. The historical evidence below is not relabeled as test.4 coverage.
+
 The later **test.2 Apply → Reload correction** passed its focused hosted client/server checks in [run 46811157201](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46811157201). See [the focused report](editor-apply-reload.md) for its exact JAR, source commit, reproduced baseline defect and coverage. The broader results below belong to test.1 and have not been relabeled as new test.2 passes.
 
 Review date: **2026-11-30 (UTC−6)**.
@@ -78,9 +80,9 @@ Automatic assignment remains **off**. Legacy-mod presence blocks new assignment,
 
 Cutover still requires current effective configs/registry/integration inputs, resolution of 31 modded permission/forcing keys and 17 modded health mappings, representative existing mob saves, and copied-world migration/rollback and real restart evidence. No actual world or existing-mob save sample was present in the inspected archive.
 
-The unavailable legacy traits are **Choke, Ender, Ghastly, Ninja, Rust and 1UP**. Implemented legacy-style traits include deliberate bounded changes; Storm, Webber and Gravity are not exact legacy effects. Registry Alchemist, Disarm, the directional family and fading are deliberate custom behavior. Legacy random-enchantment augmentation is absent.
+The historical test.1 unavailable legacy traits were **Choke, Ender, Ghastly, Ninja, Rust and 1UP**. The retained [test.3 follow-up](legacy-traits-one-up.md) adds opt-in 1UP; the other five remain unavailable. Implemented legacy-style traits include deliberate bounded changes; Storm, Webber and Gravity are not exact legacy effects. Registry Alchemist, Disarm, the directional family and fading are deliberate custom behavior. Legacy random-enchantment augmentation is absent.
 
-Disarm has no verified worn-backpack transaction, protected floating drop or durable recovery journal. Full inventory leaves the exact stack in hand. The automatic vanilla attack hook is disabled with Better Combat until its attacking-hand integration is verified. OPAC 0.33.0's fixture does not establish actual Unyielding policy or every protection provider. Full-pack golem/village/spawn/loot interactions remain unverified. These are explicit limits, not a replacement-parity pass.
+In this historical test.1 baseline, Disarm had no verified worn-backpack transaction, protected floating drop or durable recovery journal, and a full inventory left the exact stack in hand. The separately documented test.4 follow-up adds only the exact native Store It plain-item path; it does not add protected drops or a durable recovery journal. The automatic vanilla attack hook is disabled with Better Combat until its attacking-hand integration is verified. OPAC 0.33.0's fixture does not establish actual Unyielding policy or every protection provider. Full-pack golem/village/spawn/loot interactions remain unverified. These are explicit limits, not a replacement-parity pass.
 
 ## Authorization and untouched environments
 

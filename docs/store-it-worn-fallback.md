@@ -2,7 +2,7 @@
 
 ## Scope and reviewed inputs
 
-This follow-up targets Minecraft 1.21.1, NeoForge 21.1.249 and Java 21. It adds an optional adapter to the same standalone Stellar Mobs candidate, on the existing authorized `codex/stellar-mobs-20261130` branch. Hosted results are pending until an exact run and JAR digest are recorded below. No instance installation or cutover is authorized.
+This follow-up targets Minecraft 1.21.1, NeoForge 21.1.249 and Java 21. It adds an optional adapter to the same standalone Stellar Mobs candidate, on the existing authorized `codex/stellar-mobs-20261130` branch. The focused hosted check passed in run 46867854508; exact identities and coverage are recorded below. No instance installation or cutover is authorized.
 
 | Input | Exact approved version | SHA-256 / provenance |
 |---|---|---|
@@ -53,4 +53,24 @@ The [loaded/carried-bag evidence](store-it-conservation.md), [1UP evidence](lega
 
 ## Exact result
 
-Pending hosted build and execution. A prepared source adapter is not passing runtime evidence.
+**Passed:** [run 46867854508](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46867854508), [job 143413858677](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46867854508/job/143413858677), attempt 1, source/fixture commit [`d4d997b595397fa78e60774780c349df4d2c43cc`](https://github.com/WeepingAngeIs/zSteller-mobs-/commit/d4d997b595397fa78e60774780c349df4d2c43cc).
+
+- Exact candidate: **`stellar-mobs-0.1.0-test.4.jar`**, **142,180 bytes**; SHA-256 **`cedafcdc1168a58d2ed891586d7f94fb1ec407b8121c16bb1dc109479bf42e12`**.
+- [Production JAR artifact 15596059896](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46867854508/artifacts/15596059896). Its artifact ZIP SHA-256 is `9099ae025cbae171a454b763dfcebd5f7688b19f7a55809a70d65427675153c6`.
+- [Original evidence artifact 15596549134](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46867854508/artifacts/15596549134). Its ZIP SHA-256 is `71a649abd3e95044af2037ddc9d6accc2f06db52ee44ed954916c6d8c78b4a47`.
+- **28 passing server observations**, across three actual client attacks and two normal server boots. The production JAR and all three external dependency hashes matched in both clients and servers. No separate headless GameTest suite ran.
+- The actual server JVM changed from PID **3736** to **4543**, with distinct boot nonces. Both clients logged out normally; both servers saved and exited normally. The second boot compared full saved player inventory, all worn-bag components and identity, the seven-item transferred stack, native protected-slot preference, preserved capacity filler and Stellar configuration.
+- **Five original 1280×960 PNGs**, GUI scale 2. The game renders the native backpack screen, including the seven diamonds in slot 26, after transfer and after reload. All five files were opened and visually inspected; their hashes match the runtime capture manifest.
+- The hosted build gate verified every production entry outside the narrow Disarm changes and version metadata remains byte-identical to exact test.3. The existing ordinary-inventory port differs only in debug line numbers; its executable data remains identical. The InventoryTransaction class is byte-identical. No previous loaded-bag, 1UP, editor, natural-spawn or legacy check was repeated.
+
+| Original framebuffer | Observed view | SHA-256 |
+|---|---|---|
+| `boot-1/client/screenshots/00-native-protected-slot-refusal.png` | Seven-item attacking hand retained with native hotbar protection | `d015ad54d5f51c09bf438dddb1e708eb1b94e9bf42357156fd77a90244b10fd5` |
+| `boot-1/client/screenshots/01-after-worn-transfer.png` | Empty attacking hand; other player slots retained | `129f3ef02f3d667d689277660ee784fd5b100b6625f17e39f582ed1db96924e3` |
+| `boot-1/client/screenshots/02-native-worn-contents.png` | Native worn bag contains the seven transferred stars | `1050e79abb436b34c7fda8a4423ea75a6c1f64a4ddb1238d6c5d07322bee520a` |
+| `boot-2/client/screenshots/00-native-worn-contents-after-reload.png` | Same native worn contents after the normal process restart | `70724ff90300f666cac45655efdea6a1bb6d1f736358cb1d82aa465a3ce06ac1` |
+| `boot-2/client/screenshots/01-inventory-after-reload.png` | Saved empty attacking hand and preserved remaining slots | `a4ce53a75011a09643c9a5d4a93b2155823b882658dc78f236dcd11d0e3bd21e` |
+
+The first inventory frame includes ordinary recipe/advancement notifications; later vanilla inventory frames include a cobblestone hover tooltip. They do not obscure the demonstrated attacking slot. Both native backpack frames clearly show all 27 bag slots and the stack of seven; the final native frame has no startup notification overlay. No visual was edited and no passing check was repeated just to remove incidental UI.
+
+**Remaining gaps:** weapon/tool and modded-item attack callbacks, offhand fallback, other bag/API versions, multiple worn bags, generic backpack integrations, protected-drop recovery, full-pack policies, native equip/hotkey input, concurrent-hit/fault-injected native rollback and machine-crash durability. Those are not established by this one normal-save conservation case. Existing restrictions and safe refusal remain in place. No TEST/live/PC changes, installation, staging, merge, release or cutover occurred.
