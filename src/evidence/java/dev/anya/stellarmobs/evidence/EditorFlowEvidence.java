@@ -268,7 +268,7 @@ public final class EditorFlowEvidence {
         requireVersion(versions, "minecraft", "1.21.1");
         requireVersion(versions, "neoforge", "21.1.249");
         if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility")) {
-            requireVersion(versions, "stellarmobs", "0.1.0-test.5");
+            requireVersion(versions, "stellarmobs", "0.1.0-test.6");
             if (!versions.keySet().equals(Set.of("minecraft", "neoforge", "stellarmobs", "stellarmobsevidence")))
                 throw new IllegalStateException("Unexpected dependency in the approved standalone editor fixture: " + versions.keySet());
         }

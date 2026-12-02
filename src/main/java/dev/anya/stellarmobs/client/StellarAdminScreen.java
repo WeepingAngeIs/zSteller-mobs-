@@ -72,7 +72,7 @@ public final class StellarAdminScreen extends Screen {
             formX=px+previewW+24;formW=pw-previewW-38;
         }
         List<Setting> settings=settingsForTab();
-        int columns=formW>=160?2:1;
+        int columns=formW>=200?2:1;
         int rows=Math.max(1,(bottom-formY)/33);
         int perPage=Math.max(1,columns*rows);
         fieldPages=Math.max(1,(settings.size()+perPage-1)/perPage);fieldPage=Math.clamp(fieldPage,0,fieldPages-1);
@@ -247,14 +247,17 @@ public final class StellarAdminScreen extends Screen {
         if(status==null)status="";
         g.drawString(font,font.plainSubstrByWidth(status,pw-24),px+12,footerY-10,messageGood&&inputErrors.isEmpty()?0xFFAFC8C5:0xFFFFB1C4,false);
         super.render(g,mouseX,mouseY,partialTick);
-        for(Label l:labels)if(mouseX>=l.x&&mouseX<l.x+l.maxWidth&&mouseY>=l.y&&mouseY<l.y+10)g.renderTooltip(font,Component.literal(l.help),mouseX,mouseY);
-        if(mouseY>=footerY-11&&mouseY<footerY-1&&mouseX>px&&mouseX<px+pw&&!status.isEmpty())g.renderTooltip(font,Component.literal(status),mouseX,mouseY);
+        for(Label l:labels)if(mouseX>=l.x&&mouseX<l.x+l.maxWidth&&mouseY>=l.y&&mouseY<l.y+10)help(g,l.help,mouseX,mouseY);
+        if(mouseY>=footerY-11&&mouseY<footerY-1&&mouseX>px&&mouseX<px+pw&&!status.isEmpty())help(g,status,mouseX,mouseY);
+    }
+    private void help(GuiGraphics g,String text,int mouseX,int mouseY) {
+        g.renderTooltip(font,font.split(Component.literal(text),Math.min(220,pw-32)),mouseX,mouseY);
     }
     private void renderSection(GuiGraphics g,int mouseX,int mouseY) {
         if(tab==Tab.WORLD) {
             String caption=config.enabled?"New spawns · editable server preset":"New spawns paused · review preset before enabling";
             g.drawString(font,font.plainSubstrByWidth(caption,pw-28),px+14,cy,config.enabled?0xFFA7DFCC:0xFFF2C7DA,false);
-            if(mouseX>px+12&&mouseX<px+pw-12&&mouseY>=cy&&mouseY<cy+10)g.renderTooltip(font,Component.literal(config.provenance),mouseX,mouseY);
+            if(mouseX>px+12&&mouseX<px+pw-12&&mouseY>=cy&&mouseY<cy+10)help(g,config.provenance,mouseX,mouseY);
         } else if(tab==Tab.VISUALS) {
             g.drawString(font,font.plainSubstrByWidth("Your display · saved independently of server rules",pw-28),px+14,cy,0xFFA7DFCC,false);
         } else {
@@ -279,7 +282,7 @@ public final class StellarAdminScreen extends Screen {
                 }
                 if(mouseX>=px+14&&mouseX<px+14+previewW&&mouseY>=previewY&&mouseY<bottom) {
                     String info=tab==Tab.POTIONS?"Loaded potion: "+selectedPotion+". Effects are bounded and filtered by the server.":selectedTrait.title()+" — "+selectedTrait.description()+" Entity filter: "+selectedEntity;
-                    g.renderTooltip(font,Component.literal(info),mouseX,mouseY);
+                    help(g,info,mouseX,mouseY);
                 }
             }
         }

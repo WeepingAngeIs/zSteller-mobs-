@@ -9,7 +9,7 @@ concurrency checking. A denied response never opens the screen.
 
 ## Layout and controls
 
-The prepared test.5 editor removes the full-screen backdrop and keeps clear world
+The prepared test.6 editor removes the full-screen backdrop and keeps clear world
 margins around its bounded panel. The exact change, retained evidence and hosted
 verification status are recorded in [the world-visibility audit](editor-world-visibility.md).
 
@@ -79,6 +79,6 @@ and `ClientPlayerNetworkEvent` source. No legacy mod UI or artwork was copied.
 
 ## Reviewed hosted captures
 
-Run [46576709888](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46576709888) produced 18 original 1280×960 framebuffer captures. All were inspected. The editor's custom labels, icons and golem portrait are sharp; browser and footer controls remain separated at GUI scales 2, 3 and 4. That test.1 screen drew Minecraft's background blur before custom content, preventing the subsequent widget pass from blurring those labels and portraits. Its full-screen backdrop is superseded by the test.5 world-visibility change above. Startup toasts and hover tooltips do not cover the retained captures.
+Run [46576709888](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46576709888) produced 18 original 1280×960 framebuffer captures. All were inspected. The editor's custom labels, icons and golem portrait are sharp; browser and footer controls remain separated at GUI scales 2, 3 and 4. That test.1 screen drew Minecraft's background blur before custom content, preventing the subsequent widget pass from blurring those labels and portraits. Its full-screen backdrop is superseded by the test.6 world-visibility change above. Startup toasts and hover tooltips do not cover the retained captures.
 
 The reviewed HUD scenes show four pink animation frames, four theme palettes, a single focused bar, the potion-only Alchemist symbol and actual server-triggered Alchemist/Yoink gray states. The upward/left/right and belly-led pull icons are readable in their captured views. The scale-3 trait sidebar has a minor final-letter wrap in the selected iron-golem registry id, without overlap. Captures demonstrate these views and scales; they are not a complete interaction, accessibility or full-pack integration test. The original files, scene scope and exact JAR hash are identified in [verification status](verification-status.md).

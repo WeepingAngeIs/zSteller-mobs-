@@ -7,11 +7,13 @@ full-screen dark fill, and sizes its panel to within four scaled pixels of the
 window at compact GUI sizes. The earlier captures establish readable controls,
 but do not satisfy the December 2 requirement to keep the world visible.
 
-Prepared candidate **0.1.0-test.5** changes only `StellarAdminScreen` presentation:
+Prepared candidate **0.1.0-test.6** changes only `StellarAdminScreen` presentation:
 remove the full-screen blur/dim calls and cap the centered panel at 560×340 GUI
 pixels, leaving at least 20 horizontal and 24 vertical GUI pixels at the reviewed
 320×240 minimum. The panel, labels and controls keep their readable local backing.
 Existing paging adapts to the smaller content area; actions stay in their footer.
+The compact browser uses a single field column to retain complete labels. Custom
+label help is word-wrapped instead of drawing a screen-wide single line.
 Neither the server editor protocol nor any gameplay, permission, configuration,
 Store It, persistence, trait, HUD or preset implementation is changed.
 
@@ -89,5 +91,21 @@ completed scale-two sequence. The combined manifest keeps the two runs' source
 and fixture provenance separate and excludes the first compact diagnostic from
 passing evidence.
 
-Compact verification and final visual inspection remain pending. No combined
-UI pass is claimed here yet.
+The compact-only [run 46941707057](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46941707057)
+completed native navigation, Apply/Reload and both non-op denials, producing eight
+original frames. Its manifest correctly failed three world-strip checks: the
+unchanged center cursor hovered labels and exposed a real presentation flaw,
+custom help rendered as an unwrapped line across the screen. Compact browser
+labels were also clipped by two narrow field columns. These are not passing
+visual evidence. The complete inputs, captures and logs are retained in artifact
+`15640243795`; neither failed run is relabeled green.
+
+Prepared test.6 addresses only those screen-layout issues. The fixture now feeds
+cursor movement through the actual Minecraft `MouseHandler.onMove` callback as
+well as GLFW, records the input route and requires the observed pointer to be
+parked before ordinary captures. It also deliberately hovers the potion-pool
+label for one original wrapped-help capture per scale. No mouse fields, production
+configuration, or rendering helpers are overridden. The original side-strip
+pixel gates remain strict. Because presentation code changed, the new packaged
+candidate receives a fresh focused two-scale interaction check; no gameplay or
+Store It suite is repeated. Final verification remains pending.

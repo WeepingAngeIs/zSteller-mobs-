@@ -1,4 +1,4 @@
-"""Hosted-only exact test.4 to test.5 presentation scope and artifact identity."""
+"""Hosted-only exact test.4 to test.6 presentation scope and artifact identity."""
 import hashlib
 import json
 import os
@@ -12,7 +12,7 @@ assert os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
 assert os.environ.get('GITHUB_REPOSITORY') == 'WeepingAngeIs/zSteller-mobs-'
 assert os.environ.get('GITHUB_REF') == 'refs/heads/codex/stellar-mobs-20261130'
 baseline = Path('baseline/stellar-mobs-0.1.0-test.4.jar')
-candidate = Path('build/libs/stellar-mobs-0.1.0-test.5.jar')
+candidate = Path('build/libs/stellar-mobs-0.1.0-test.6.jar')
 old = baseline.read_bytes()
 assert len(old) == 142180 and hashlib.sha256(old).hexdigest() == 'cedafcdc1168a58d2ed891586d7f94fb1ec407b8121c16bb1dc109479bf42e12'
 with zipfile.ZipFile(baseline) as z:
@@ -21,7 +21,7 @@ with zipfile.ZipFile(candidate) as z:
     after = {n: z.read(n) for n in z.namelist() if not n.endswith('/')}
 assert before.keys() == after.keys(), 'Production entries were added or removed'
 meta = tomllib.loads(after['META-INF/neoforge.mods.toml'].decode())
-assert [m['modId'] for m in meta['mods']] == ['stellarmobs'] and meta['mods'][0]['version'] == '0.1.0-test.5'
+assert [m['modId'] for m in meta['mods']] == ['stellarmobs'] and meta['mods'][0]['version'] == '0.1.0-test.6'
 assert not any('/evidence/' in n or 'stellarmobsevidence' in n for n in after)
 changed = sorted(n for n in before if before[n] != after[n])
 allowed = {'META-INF/MANIFEST.MF', 'META-INF/neoforge.mods.toml', 'dev/anya/stellarmobs/client/StellarAdminScreen.class'}

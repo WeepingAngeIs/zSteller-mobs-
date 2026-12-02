@@ -81,6 +81,8 @@ public final class EditorFlowClient {
     private static int visibilityScale;
     private static JsonObject visibilitySaved, visibilityReloaded;
     private static long visibilitySavedSerial, visibilityReloadedSerial;
+    private static java.lang.reflect.Method cursorMove;
+    private static double hoverGuiX = -1, hoverGuiY = -1;
 
     private record Capture(String filename, String scenario, long earliestNanos) { }
     private static final class Step {
@@ -129,7 +131,22 @@ public final class EditorFlowClient {
             if (mc.screen != null) {
                 // Native cursor events keep tooltips away from evidence. Two
                 // adjacent positions survive the first ignored event on open.
-                GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), mc.getWindow().getScreenWidth() - 3 - (ticks & 1), mc.getWindow().getScreenHeight() - 3);
+                double x = hoverGuiX < 0 ? mc.getWindow().getScreenWidth() - 3 - (ticks & 1)
+                        : hoverGuiX * mc.getWindow().getScreenWidth() / mc.getWindow().getGuiScaledWidth();
+                double y = hoverGuiY < 0 ? mc.getWindow().getScreenHeight() - 3
+                        : hoverGuiY * mc.getWindow().getScreenHeight() / mc.getWindow().getGuiScaledHeight();
+                GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), x, y);
+                if (VISIBILITY) {
+                    // Xvfb may omit cursor callbacks after a scale change. Feed
+                    // the actual Minecraft input callback, never its fields or
+                    // a render/presentation helper; record and verify the result.
+                    if (cursorMove == null) {
+                        cursorMove = mc.mouseHandler.getClass().getDeclaredMethod("onMove", long.class, double.class, double.class);
+                        cursorMove.setAccessible(true);
+                    }
+                    mc.screen.afterMouseAction();
+                    cursorMove.invoke(mc.mouseHandler, mc.getWindow().getWindow(), x, y);
+                }
             } else {
                 mc.player.setYRot(0); mc.player.setXRot(0);
                 mc.player.yRotO = 0; mc.player.xRotO = 0;
@@ -715,11 +732,12 @@ public final class EditorFlowClient {
         if (capture == null || System.nanoTime() < capture.earliestNanos) return;
         Minecraft mc = Minecraft.getInstance();
         JsonObject mouse = mouseState(mc);
-        // GLFW still parks the real cursor every tick. Its cached Minecraft
-        // coordinates can remain stale after resizeDisplay at scale four.
-        // Capture the unmodified framebuffer and record those coordinates;
-        // visibility evidence is checked by geometry, pixels and human review.
-        if (!VISIBILITY && mc.screen != null && !mouse.get("parkedInMargin").getAsBoolean()) return;
+        if (mc.screen != null && !(VISIBILITY && hoverGuiX >= 0) && !mouse.get("parkedInMargin").getAsBoolean()) return;
+        if (VISIBILITY && hoverGuiX >= 0) {
+            double x = mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth();
+            double y = mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight();
+            if (Math.abs(x - hoverGuiX) > 1 || Math.abs(y - hoverGuiY) > 1) return;
+        }
         if (capture.filename.equals("05-fresh-miniboss.png") && (!latestHud.has("entityId")
                 || latestHud.get("entityId").getAsInt() != freshEntityId || latestHud.getAsJsonArray("traits").isEmpty())) return;
         Capture pending = capture;
@@ -739,6 +757,8 @@ public final class EditorFlowClient {
             entry.add("visibleWidgets", visibleState());
             if (VISIBILITY) {
                 entry.addProperty("originalFramebuffer", true);
+                entry.addProperty("intentionalHelpHover", hoverGuiX >= 0);
+                entry.addProperty("cursorViaProductionInputCallback", true);
                 if (mc.screen instanceof StellarAdminScreen) entry.add("layout", inspectLayout());
             }
             entry.add("latestProductionEditorReply", sanitizedReply(lastEditor));
@@ -853,7 +873,8 @@ public final class EditorFlowClient {
         result.addProperty("expectedScreenshots", expectedScreenshots()); result.addProperty("capturedScreenshots", captures.size());
         result.addProperty("editorVisibilityScenario", VISIBILITY);
         result.addProperty("compactOnly", COMPACT_ONLY);
-        result.addProperty("cachedCursorParkingRequired", !VISIBILITY);
+        result.addProperty("cachedCursorParkingRequired", true);
+        result.addProperty("cursorInputDispatch", "GLFW cursor position plus production MouseHandler.onMove callback; no mouse-field or rendering overrides");
         result.add("captures", captures.deepCopy()); result.add("results", results.deepCopy());
         result.add("observations", observations.deepCopy()); result.addProperty("eventCount", events.size());
         result.addProperty("eventsFile", "events.jsonl"); result.addProperty("phase", phase);
@@ -884,7 +905,7 @@ public final class EditorFlowClient {
         } catch (Throwable ex) { fail(ex.toString()); }
     }
     /** Focused presentation regression; previous gameplay/Store It runs are not repeated. */
-    private static int expectedScreenshots() { return VISIBILITY ? (COMPACT_ONLY ? 8 : 15) : 9; }
+    private static int expectedScreenshots() { return VISIBILITY ? (COMPACT_ONLY ? 9 : 17) : 9; }
 
     private static void planVisibility() {
         snapshot("initial", observation -> {
@@ -949,6 +970,13 @@ public final class EditorFlowClient {
         screenshot(prefix + "-03-traits.png", "Trait browser after native next-arrow and wheel input; footer remains separate");
         action(prefix + "_potions_tab", () -> click(button("Potions")));
         screenshot(prefix + "-04-potions.png", "Loaded vanilla potion browser remains readable with a clear live-world surround");
+        action(prefix + "_hover_potion_label", () -> {
+            Button rule = button("Inherit"); hoverGuiX = rule.getX() + 8; hoverGuiY = rule.getY() - 8;
+            JsonObject input = new JsonObject(); input.addProperty("guiX", hoverGuiX); input.addProperty("guiY", hoverGuiY);
+            input.addProperty("label", "Pool rule"); log("intentional_help_hover", input);
+        });
+        screenshot(prefix + "-07-wrapped-help.png", "Intentional native label hover: long potion-pool help wraps into readable lines at GUI scale " + scale);
+        action(prefix + "_leave_help", () -> { hoverGuiX = -1; hoverGuiY = -1; });
         action(prefix + "_visuals_tab", () -> click(button("Visuals")));
         screenshot(prefix + "-05-visuals.png", "Visual preferences remain readable without changing saved gameplay or client preferences");
         action(prefix + "_world_tab", () -> click(button("World")));
