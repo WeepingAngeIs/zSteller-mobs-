@@ -13,6 +13,11 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 public final class EvidenceMod {
     public EvidenceMod(IEventBus modBus) {
         NeoForge.EVENT_BUS.addListener(EvidenceMod::verifyProductionJar);
+        if (Boolean.getBoolean("stellarmobs.evidence.wornineligible")) {
+            WornIneligibleEvidence.register(modBus);
+            if (FMLEnvironment.dist == Dist.CLIENT) WornIneligibleClient.register();
+            return;
+        }
         if (Boolean.getBoolean("stellarmobs.evidence.wornbackpack")) {
             WornBackpackEvidence.register(modBus);
             if (FMLEnvironment.dist == Dist.CLIENT) WornBackpackClient.register();

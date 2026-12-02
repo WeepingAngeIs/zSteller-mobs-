@@ -8,6 +8,67 @@ concurrency:
   group: stellar-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  worn-ineligible-identity:
+    if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[worn-ineligible]') }}
+    name: Exact test.4 ineligible worn identity and conservation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ALSOFT_DRIVERS: 'null'
+      STELLAR_TEST_JAR_SHA256: 'cedafcdc1168a58d2ed891586d7f94fb1ec407b8121c16bb1dc109479bf42e12'
+      STELLAR_STORE_IT_SHA256: '7c4efed5b7cc3f93db029ba235d153366848fb33a3cf6b018dd7343281562912'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reuse exact passed test.4 without rebuilding
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 15596059896
+          run-id: 46867854508
+          github-token: ${{ github.token }}
+          path: baseline
+          merge-multiple: true
+      - name: Read exact approved public Store It artifact
+        uses: actions/download-artifact@v4
+        with:
+          repository: WeepingAngeIs/zSortange
+          artifact-ids: 15274681386
+          run-id: 46172436835
+          github-token: ${{ github.token }}
+          path: baseline/store-it
+          merge-multiple: true
+      - name: Verify exact candidate and approved native inputs
+        id: inputs
+        run: python3 ci/worn-ineligible-inputs.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Actual attacks and native key denial before and after normal reload
+        id: client
+        timeout-minutes: 24
+        run: |
+          java -version 2> evidence-output/java-version.txt
+          bash ci/worn-ineligible-evidence.sh
+      - name: Require exact identity refusal, unchanged items and original frames
+        if: always()
+        env:
+          STELLAR_OUTCOME_INPUTS: ${{ steps.inputs.outcome }}
+          STELLAR_OUTCOME_CLIENT: ${{ steps.client.outcome }}
+        run: python3 ci/worn-ineligible-manifest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stellar-worn-ineligible-evidence-${{ github.sha }}
+          path: evidence-output/
+          retention-days: 30
+          if-no-files-found: error
   worn-backpack-fallback:
     if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[worn-backpack]') }}
     name: Exact native worn backpack transfer and reload
@@ -223,7 +284,7 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
   build-and-evidence:
-    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]') || contains(github.event.head_commit.message, '[worn-backpack]'))) }}
+    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]') || contains(github.event.head_commit.message, '[worn-backpack]') || contains(github.event.head_commit.message, '[worn-ineligible]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

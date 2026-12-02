@@ -21,6 +21,26 @@ neoForge {
         stellarmobsevidence { sourceSet sourceSets.evidence }
     }
     runs {
+        wornIneligibleServer {
+            server()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/worn-ineligible-server')
+            programArgument '--nogui'
+            systemProperty 'stellarmobs.evidence.wornineligible', 'true'
+            systemProperty 'stellarmobs.evidence.wornineligible.boot', project.findProperty('wornIneligibleBoot') ?: '1'
+            jvmArgument '-Xmx2G'
+        }
+        wornIneligibleClient {
+            client()
+            sourceSet = sourceSets.evidence
+            loadedMods = [mods.stellarmobsevidence]
+            gameDirectory = file('runs/worn-ineligible-client-' + (project.findProperty('wornIneligibleBoot') ?: '1'))
+            systemProperty 'stellarmobs.evidence.wornineligible', 'true'
+            systemProperty 'stellarmobs.evidence.wornineligible.boot', project.findProperty('wornIneligibleBoot') ?: '1'
+            programArguments.addAll '--width', '1280', '--height', '960', '--username', 'StellarBadBag', '--quickPlayMultiplayer', '127.0.0.1:25565'
+            jvmArgument '-Xmx2G'
+        }
         wornBackpackServer {
             server()
             sourceSet = sourceSets.evidence
