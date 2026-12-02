@@ -76,6 +76,7 @@ public final class EditorFlowClient {
     private static boolean captureWritten;
     private static String lastState = "";
     private static final boolean VISIBILITY = Boolean.getBoolean("stellarmobs.evidence.editorVisibility");
+    private static final boolean COMPACT_ONLY = Boolean.getBoolean("stellarmobs.evidence.editorVisibilityCompactOnly");
     private static boolean visibilityApplyPending, visibilityReloadPending;
     private static int visibilityScale;
     private static JsonObject visibilitySaved, visibilityReloaded;
@@ -714,7 +715,11 @@ public final class EditorFlowClient {
         if (capture == null || System.nanoTime() < capture.earliestNanos) return;
         Minecraft mc = Minecraft.getInstance();
         JsonObject mouse = mouseState(mc);
-        if (mc.screen != null && !mouse.get("parkedInMargin").getAsBoolean()) return;
+        // GLFW still parks the real cursor every tick. Its cached Minecraft
+        // coordinates can remain stale after resizeDisplay at scale four.
+        // Capture the unmodified framebuffer and record those coordinates;
+        // visibility evidence is checked by geometry, pixels and human review.
+        if (!VISIBILITY && mc.screen != null && !mouse.get("parkedInMargin").getAsBoolean()) return;
         if (capture.filename.equals("05-fresh-miniboss.png") && (!latestHud.has("entityId")
                 || latestHud.get("entityId").getAsInt() != freshEntityId || latestHud.getAsJsonArray("traits").isEmpty())) return;
         Capture pending = capture;
@@ -845,8 +850,10 @@ public final class EditorFlowClient {
         result.addProperty("deliveredBaselineJarSha256", BASELINE_SHA);
         result.addProperty("testJarSha256", Objects.toString(System.getenv("STELLAR_TEST_JAR_SHA256"), "missing"));
         if (identity != null) result.add("loadedProductionArtifact", identity.deepCopy());
-        result.addProperty("expectedScreenshots", VISIBILITY ? 15 : 9); result.addProperty("capturedScreenshots", captures.size());
+        result.addProperty("expectedScreenshots", expectedScreenshots()); result.addProperty("capturedScreenshots", captures.size());
         result.addProperty("editorVisibilityScenario", VISIBILITY);
+        result.addProperty("compactOnly", COMPACT_ONLY);
+        result.addProperty("cachedCursorParkingRequired", !VISIBILITY);
         result.add("captures", captures.deepCopy()); result.add("results", results.deepCopy());
         result.add("observations", observations.deepCopy()); result.addProperty("eventCount", events.size());
         result.addProperty("eventsFile", "events.jsonl"); result.addProperty("phase", phase);
@@ -860,9 +867,9 @@ public final class EditorFlowClient {
     }
     private static void finish() {
         try {
-            require(captures.size() == (VISIBILITY ? 15 : 9), "Screenshot sequence was incomplete");
+            require(captures.size() == expectedScreenshots(), "Screenshot sequence was incomplete");
             if (VISIBILITY) {
-                require(results.has("visibilityScale2") && results.has("visibilityScale4") && "passed".equals(results.get("permissionChecks").getAsString()), "Visibility interaction sequence incomplete");
+                require((COMPACT_ONLY || results.has("visibilityScale2")) && results.has("visibilityScale4") && "passed".equals(results.get("permissionChecks").getAsString()), "Visibility interaction sequence incomplete");
             } else {
                 require("passed".equals(results.get("pacedApplyReload").getAsString()) && "passed".equals(results.get("freshSpawnWithoutRestart").getAsString()) && "passed".equals(results.get("permissionChecks").getAsString()), "Required interaction results were incomplete");
                 require(rapidClassification != null, "Rapid interaction was not classified");
@@ -877,6 +884,8 @@ public final class EditorFlowClient {
         } catch (Throwable ex) { fail(ex.toString()); }
     }
     /** Focused presentation regression; previous gameplay/Store It runs are not repeated. */
+    private static int expectedScreenshots() { return VISIBILITY ? (COMPACT_ONLY ? 8 : 15) : 9; }
+
     private static void planVisibility() {
         snapshot("initial", observation -> {
             require(observation.get("permissionLevel").getAsInt() == 2, "Expected exactly op level two");
@@ -885,7 +894,7 @@ public final class EditorFlowClient {
             expectedRevision = baseline.get("revision").getAsLong(); accepted = baseline.deepCopy();
             authoritative(observation, accepted);
         });
-        visibilityScale(2);
+        if (!COMPACT_ONLY) visibilityScale(2);
         visibilityScale(4);
         editor("compact_reopen_for_permission_control", EditorFlowClient::pressK,
                 reply -> requireConfigReply(reply, false, baselineChance(), expectedRevision, false));

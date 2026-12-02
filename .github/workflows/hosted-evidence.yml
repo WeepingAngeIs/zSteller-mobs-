@@ -22,17 +22,30 @@ jobs:
       STELLAR_EDITOR_PROFILE: 'standalone'
       STELLAR_EDITOR_EXPECT_FIX: 'true'
       STELLAR_EDITOR_VISIBILITY: 'true'
-      STELLAR_EDITOR_SUBJECT_JAR: 'build/libs/stellar-mobs-0.1.0-test.5.jar'
+      STELLAR_EDITOR_VISIBILITY_COMPACT_ONLY: 'true'
+      STELLAR_EDITOR_SUBJECT_JAR: 'candidate/stellar-mobs-0.1.0-test.5.jar'
+      STELLAR_TEST_JAR_SHA256: '4b4ff0effbb1bb7b2eab7601e93102d0127a4cd51c306c215ded6f8d09e49fc3'
     steps:
       - uses: actions/checkout@v4
-      - name: Retain exact test.4 for byte comparison only
+      - name: Reuse exact test.5 without rebuilding production
         uses: actions/download-artifact@v4
         with:
-          artifact-ids: 15596059896
-          run-id: 46867854508
+          artifact-ids: 15639480541
+          run-id: 46939003395
           github-token: ${{ github.token }}
-          path: baseline
+          path: candidate
           merge-multiple: true
+      - name: Retain completed normal-scale evidence from the interrupted first fixture
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 15638461832
+          run-id: 46939003395
+          github-token: ${{ github.token }}
+          path: retained/editor-first
+          merge-multiple: true
+      - name: Verify immutable candidate and retained evidence inputs
+        id: inputs
+        run: python3 ci/editor-visibility-inputs.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -40,22 +53,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
-      - name: Build the scoped presentation candidate
-        id: build
-        run: |
-          mkdir -p evidence-output
-          set -o pipefail
-          java -version 2> evidence-output/java-version.txt
-          gradle --no-daemon jar 2>&1 | tee evidence-output/editor-visibility-build.log
-          python3 ci/editor-visibility-build.py
-      - name: Render all tabs and use native controls at scales 2 and 4
+      - name: Render only the remaining scale 4 sequence and permission control
         id: client
         timeout-minutes: 20
         run: bash ci/editor-flow-evidence.sh
       - name: Validate original frames, clear world margins and authoritative saves
         if: always()
         env:
-          STELLAR_OUTCOME_BUILD: ${{ steps.build.outcome }}
+          STELLAR_OUTCOME_INPUTS: ${{ steps.inputs.outcome }}
           STELLAR_OUTCOME_CLIENT: ${{ steps.client.outcome }}
         run: python3 ci/editor-visibility-manifest.py
       - uses: actions/upload-artifact@v4
@@ -63,13 +68,6 @@ jobs:
         with:
           name: stellar-editor-visibility-evidence-${{ github.sha }}
           path: evidence-output/
-          retention-days: 30
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        with:
-          name: stellar-mobs-test-jar-${{ github.sha }}
-          path: build/libs/stellar-mobs-0.1.0-test.5.jar
           retention-days: 30
           if-no-files-found: error
   worn-ineligible-identity:

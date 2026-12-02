@@ -40,7 +40,7 @@ against that packaged JAR. Target: Minecraft **1.21.1**, NeoForge **21.1.249**,
 Java **21**. The existing approved standalone fixture needs no optional mod JARs;
 no neighboring dependency version or private pack data is substituted.
 
-One disposable dedicated server and actual rendered client exercise GUI scales
+Disposable dedicated servers and actual rendered clients exercise GUI scales
 **2** (640×480 GUI) and **4** (320×240 GUI) at a 1280×960 framebuffer. Native K,
 tab clicks, entity search, next arrows, wheel input, Apply and Reload use production
 handlers. All five tabs have original captures. Read-only widget/layout
@@ -61,4 +61,33 @@ matrix is repeated. This does not authorize installation or cutover.
 
 ## Result
 
-Pending hosted execution and visual inspection. No new pass is claimed here.
+The exact candidate was built in
+[run 46939003395](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46939003395)
+from source `d08e46377a103922b760595a7c5b9ebdc6df729b`:
+`stellar-mobs-0.1.0-test.5.jar`, **142,166 bytes**, SHA-256
+`4b4ff0effbb1bb7b2eab7601e93102d0127a4cd51c306c215ded6f8d09e49fc3`.
+The byte comparison passed: the main screen class and two version metadata
+entries changed; the nested button class differs only in source line numbers.
+Every other entry is identical to exact test.4.
+
+That workflow concluded **failure**, not a complete UI pass. Its actual client
+completed all five tabs, native paging/search/wheel input, op-level-2 Apply and
+immediate Reload at scale 2, and restored the baseline. Both acknowledgments
+retained revision 1 and the same saved config hash, with zero observed server
+ticks between save/reload observations. Its seven original scale-two frames
+and complete observations are retained in artifact `15638461832`.
+
+The subsequent scale-four screenshot timed out because the fixture required a
+cached bottom-right mouse position after a GUI resize. Its diagnostic shows the
+production editor, but does not establish a completed compact sequence. The
+follow-up changes only this fixture capture precondition, keeps native GLFW
+cursor parking, records actual cursor coordinates, and captures the original
+framebuffer for manual review. It downloads the same candidate from artifact
+`15639480541`, verifies fixed candidate/report hashes and runs only scale four
+plus the compact non-op control. It does not rebuild production or rerun the
+completed scale-two sequence. The combined manifest keeps the two runs' source
+and fixture provenance separate and excludes the first compact diagnostic from
+passing evidence.
+
+Compact verification and final visual inspection remain pending. No combined
+UI pass is claimed here yet.

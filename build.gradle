@@ -163,6 +163,7 @@ neoForge {
             gameDirectory = file('runs/editor-client')
             systemProperty 'stellarmobs.evidence.editor', 'true'
             systemProperty 'stellarmobs.evidence.editorVisibility', project.hasProperty('editorVisibility') ? 'true' : 'false'
+            systemProperty 'stellarmobs.evidence.editorVisibilityCompactOnly', project.hasProperty('editorVisibilityCompactOnly') ? 'true' : 'false'
             systemProperty 'stellarmobs.evidence.editor.expectFix', project.hasProperty('editorExpectFix') ? 'true' : 'false'
             programArguments.addAll '--width', '1280', '--height', '960', '--username', 'StellarEditor', '--quickPlayMultiplayer', '127.0.0.1:25565'
             jvmArgument '-Xmx2G'
