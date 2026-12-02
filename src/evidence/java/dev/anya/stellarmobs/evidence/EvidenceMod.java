@@ -40,7 +40,11 @@ public final class EvidenceMod {
         }
         if (Boolean.getBoolean("stellarmobs.evidence.editor")) {
             EditorFlowEvidence.register(modBus);
-            if (FMLEnvironment.dist == Dist.CLIENT) EditorFlowClient.register();
+            if (OperatorNaturalEvidence.enabled()) OperatorNaturalEvidence.register();
+            if (FMLEnvironment.dist == Dist.CLIENT) {
+                if (OperatorNaturalEvidence.enabled()) OperatorNaturalClient.register();
+                else EditorFlowClient.register();
+            }
             return;
         }
         EvidencePotionFixtures.register(modBus);

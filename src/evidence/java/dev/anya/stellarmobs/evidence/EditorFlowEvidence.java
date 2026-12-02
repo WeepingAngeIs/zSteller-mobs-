@@ -126,6 +126,9 @@ public final class EditorFlowEvidence {
                 if (packet.action.startsWith("snapshot:")) {
                     phase = packet.action.substring("snapshot:".length());
                     if (!phase.matches("[a-z0-9_]{1,96}")) throw new IllegalArgumentException("Invalid observation phase");
+                } else if (packet.action.startsWith("natural:") && OperatorNaturalEvidence.enabled()) {
+                    OperatorNaturalEvidence.action(packet.action);
+                    phase = packet.action.substring("natural:".length());
                 } else if (packet.action.equals("deop")) {
                     player.getServer().getPlayerList().deop(player.getGameProfile());
                     if (player.hasPermissions(1)) throw new IllegalStateException("Synthetic account remains privileged after deop");
@@ -244,6 +247,7 @@ public final class EditorFlowEvidence {
         if (initialControl.get("owned").getAsBoolean() || initialControl.get("checked").getAsBoolean())
             throw new IllegalStateException("Join-only control was unexpectedly assigned or marked checked");
         initialized = true;
+        if (OperatorNaturalEvidence.enabled()) OperatorNaturalEvidence.initialize(player);
         observedConfig = activeJson().toString();
         JsonObject initial = observe(player, "login");
         snapshots.add(initial.deepCopy()); lastObservation = initial;
@@ -267,8 +271,8 @@ public final class EditorFlowEvidence {
         info.add("versions", versions);
         requireVersion(versions, "minecraft", "1.21.1");
         requireVersion(versions, "neoforge", "21.1.249");
-        if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility")) {
-            requireVersion(versions, "stellarmobs", Boolean.getBoolean("stellarmobs.evidence.editorBanner") ? "0.1.0-test.7" : "0.1.0-test.6");
+        if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility") || OperatorNaturalEvidence.enabled()) {
+            requireVersion(versions, "stellarmobs", Boolean.getBoolean("stellarmobs.evidence.editorBanner") || OperatorNaturalEvidence.enabled() ? "0.1.0-test.7" : "0.1.0-test.6");
             if (!versions.keySet().equals(Set.of("minecraft", "neoforge", "stellarmobs", "stellarmobsevidence")))
                 throw new IllegalStateException("Unexpected dependency in the approved standalone editor fixture: " + versions.keySet());
         }
@@ -295,6 +299,7 @@ public final class EditorFlowEvidence {
         info.addProperty("githubRunId", Objects.toString(System.getenv("GITHUB_RUN_ID"), "unknown"));
         info.addProperty("githubRunAttempt", Objects.toString(System.getenv("GITHUB_RUN_ATTEMPT"), "unknown"));
         info.addProperty("scope", "One uninterrupted disposable hosted server/client session; real production editor requests and ordinary no-NBT client summon; no config apply/load or engine assignment/state calls by this observer.");
+        if (OperatorNaturalEvidence.enabled()) info.addProperty("scope", "Native operator K/editor Apply supplies the rules; actual NaturalSpawner events supply every test subject. Generated arena and post-observation display staging only; no summons or fixture configuration writes.");
         try {
             info.addProperty("configStoreCodeSource", Objects.toString(ConfigStore.class.getProtectionDomain().getCodeSource().getLocation()));
         } catch (RuntimeException unavailable) { info.addProperty("configStoreCodeSourceError", unavailable.toString()); }
@@ -334,7 +339,10 @@ public final class EditorFlowEvidence {
         result.add("loadedProductionArtifact", metadata.get("loadedProductionArtifact").deepCopy());
         JsonArray changed = new JsonArray();
         Set<String> keys = new TreeSet<>(baseline.keySet()); keys.addAll(active.keySet());
-        for (String key : keys) if (!Set.of("enabled", "spawnChance", "revision").contains(key)
+        Set<String> editable = OperatorNaturalEvidence.enabled()
+                ? Set.of("enabled", "spawnChance", "revision", "maxActivePerLevel", "maxHealth")
+                : Set.of("enabled", "spawnChance", "revision");
+        for (String key : keys) if (!editable.contains(key)
                 && !Objects.equals(baseline.get(key), active.get(key))) changed.add(key);
         result.add("unexpectedChangedFields", changed);
         result.addProperty("safeguardsUnchanged", changed.isEmpty());
@@ -355,6 +363,7 @@ public final class EditorFlowEvidence {
             mobs.add(current);
         }
         result.add("spawnedMobs", mobs);
+        if (OperatorNaturalEvidence.enabled()) result.add("natural", OperatorNaturalEvidence.summary());
         // Read only: expose the production throttle deadline without clearing or advancing it.
         try {
             Field field = StellarNetwork.class.getDeclaredField("requests"); field.setAccessible(true);
@@ -431,6 +440,7 @@ public final class EditorFlowEvidence {
     }
 
     private static boolean observedMob(Mob mob) {
+        if (OperatorNaturalEvidence.enabled()) return false;
         if (!initialized || mob.level() != fixtureLevel || mob == existingControl || mob.getType() != EntityType.ZOMBIE) return false;
         return summoned.containsKey(mob.getUUID()) || mob.distanceToSqr(0.5, 65, 6.5) < 0.25;
     }
@@ -479,7 +489,7 @@ public final class EditorFlowEvidence {
         JsonObject report = new JsonObject();
         report.addProperty("status", errors.isEmpty() ? (finished ? "observed" : "running") : "failed");
         report.addProperty("observationsOnly", true);
-        report.addProperty("scenario", "editor_apply_reload"); report.addProperty("bootNonce", BOOT);
+        report.addProperty("scenario", OperatorNaturalEvidence.enabled() ? "operator_to_natural_spawn" : "editor_apply_reload"); report.addProperty("bootNonce", BOOT);
         if (metadata != null) report.add("metadata", metadata.deepCopy());
         if (baseline != null) report.add("baseline", baseline.deepCopy());
         report.add("snapshots", snapshots.deepCopy()); report.add("spawnEvents", spawnEvents.deepCopy());
