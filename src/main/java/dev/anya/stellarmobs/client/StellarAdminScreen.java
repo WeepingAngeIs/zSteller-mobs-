@@ -162,8 +162,10 @@ public final class StellarAdminScreen extends Screen {
                 number(s,"Proc chance","Probability 0–1 for an eligible trigger after cooldown.",r.chance,v->r.chance=v);
                 integer(s,"Cooldown ticks","20 ticks = 1 second; each ability has its own bounded cooldown.",r.cooldownTicks,v->r.cooldownTicks=v);
                 number(s,"Selection weight","Relative weight during random trait selection; zero excludes this trait.",r.weight,v->r.weight=v);
-                number(s,"Range blocks","Current-target range bound; never selects a bystander.",r.range,v->r.range=v);
-                number(s,"Strength","Bounded effect-strength setting; mechanical caps still apply.",r.strength,v->r.strength=v);
+                if(selectedTrait!=Trait.ONE_UP) {
+                    number(s,"Range blocks","Current-target range bound; never selects a bystander.",r.range,v->r.range=v);
+                    number(s,"Strength","Bounded effect-strength setting; mechanical caps still apply.",r.strength,v->r.strength=v);
+                }
             }
             case POTIONS -> {
                 if(browserIds.isEmpty())break;

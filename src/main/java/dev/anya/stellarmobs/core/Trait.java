@@ -36,7 +36,7 @@ public enum Trait {
     GHASTLY("ghastly", "Ghastly", "Unavailable: explosive projectile and claims parity are not verified.", "elemental", false),
     NINJA("ninja", "Ninja", "Unavailable: teleport and reflection parity are not verified.", "pink", false),
     RUST("rust", "Rust", "Unavailable: destructive equipment wear is excluded pending explicit parity approval.", "candy", false),
-    ONE_UP("one_up", "1UP", "Unavailable: extra-life save migration requires verified source rules.", "candy", false);
+    ONE_UP("one_up", "1UP", "One recovery below 25% health. Gray after use or fade; opt in explicitly.", "candy", true);
 
     private final String id, title, description, theme;
     private final boolean implemented;

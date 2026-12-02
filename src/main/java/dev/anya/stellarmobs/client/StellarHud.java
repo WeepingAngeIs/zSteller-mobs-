@@ -34,7 +34,7 @@ public final class StellarHud {
         int count=Math.min(12,s.traits.size()),step=18,start=x+(w-count*step)/2;
         for(int i=0;i<count;i++)TraitIcons.draw(g,s.traits.get(i),start+i*step,y+24,1,frame,s.disabled.contains(s.traits.get(i)));
         if(StellarClient.settings().details&&Screen.hasShiftDown()) {
-            List<String> labels=new ArrayList<>();for(String id:s.traits)Trait.byId(id).ifPresent(t->labels.add((s.disabled.contains(id)?"[faded] ":"")+t.title()));
+            List<String> labels=new ArrayList<>();for(String id:s.traits)Trait.byId(id).ifPresent(t->labels.add((s.disabled.contains(id)?"[inactive] ":"")+t.title()));
             g.drawWordWrap(mc.font,Component.literal(String.join(" · ",labels)),x,y+49,w,0xFFFFEDF7);
         }
     }

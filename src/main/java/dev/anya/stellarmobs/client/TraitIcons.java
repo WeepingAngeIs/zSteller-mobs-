@@ -97,7 +97,12 @@ public final class TraitIcons {
             case "ghastly" -> {rect(a,4,3,8,7,1);rect(a,5,5,2,2,2);rect(a,9,5,2,2,2);line(a,4,10,4+bob,13,3);line(a,8,10,8-bob,13,3);line(a,11,10,11+bob,13,3);}
             case "ninja" -> {rect(a,4,3,8,9,1);rect(a,3,6,10,2,2);rect(a,6,6,1,1,3);rect(a,10,6,1,1,3);line(a,12,7,14,9+bob,2);}
             case "rust" -> {line(a,5,3,11,11,1);rect(a,3,3,5,3,1);line(a,9,11,12,13,2);dot(a,3+f,10,2);dot(a,12,3+f,3);}
-            case "one_up" -> {rect(a,4,4,8,5,1);rect(a,2,6,12,4,1);rect(a,5,10,6,3,2);rect(a,6,5,2,2,3);dot(a,11,2+f%2,2);}
+            case "one_up" -> {
+                // A recovery heart and rising arrow; an original four-frame loop.
+                rect(a,3,7,3,3,1);rect(a,7,7,3,3,1);rect(a,4,9,5,3,2);
+                line(a,4,11,6,13,1);line(a,8,11,6,13,1);dot(a,4,8,3);
+                arrow(a,11,3+bob,0,-1,3);line(a,11,5+bob,11,10,1);
+            }
             case "choke" -> {rect(a,5,3,6,10,1);rect(a,6,5,4,5,3);line(a,2,12,13,2,2);dot(a,12,10-f,3);}
             default -> {heart(a,8,8,1);dot(a,3+f,2,2);}
         }

@@ -74,7 +74,12 @@ public final class StellarEngine {
         StellarConfig c=ConfigStore.get();if(c.blockWhenLegacyInstalled&&legacyPresent())return false;
         var rule=c.rule(BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString());
         for(Trait t:traits)if(!c.trait(t).enabled || rule.deny.contains(t.id()) || !rule.allow.isEmpty()&&!rule.allow.contains(t.id()))return false;
-        MobState state=new MobState(traits);state.theme=c.theme;states.put(mob,state);state.save(mob);
+        MobState state=new MobState(traits);state.theme=c.theme;
+        // Removing/re-adding a trait through an explicit assignment cannot mint
+        // another life for the same entity. Normal older saves are not re-armed.
+        state.oneUpSpent=mob.getPersistentData().getCompound(MobState.KEY).getBoolean("oneUpSpent");
+        if(state.oneUpSpent&&traits.contains(Trait.ONE_UP))state.disabled.add(Trait.ONE_UP);
+        states.put(mob,state);state.save(mob);
         var health=mob.getAttribute(Attributes.MAX_HEALTH);
         if(health!=null) {
             health.removeModifier(id("health"));
@@ -132,7 +137,7 @@ public final class StellarEngine {
         if(event.getSource().getDirectEntity() instanceof Mob attacker && attacker.getTarget()==victim && victim.isAlive()) {
             MobState s=state(attacker);if(s==null)return;
             for(Trait trait:s.active()) {
-                if(Set.of(Trait.DISARM,Trait.VENGEANCE,Trait.REGEN,Trait.BULWARK,Trait.BERSERK,Trait.UNYIELDING).contains(trait))continue;
+                if(Set.of(Trait.DISARM,Trait.VENGEANCE,Trait.REGEN,Trait.BULWARK,Trait.BERSERK,Trait.UNYIELDING,Trait.ONE_UP).contains(trait))continue;
                 if(!canAffect(attacker,victim,trait,true)||!ready(attacker,s,trait))continue;
                 if(trait.directional()){performMovement(attacker,victim,trait);continue;}
                 switch(trait) {
@@ -217,7 +222,20 @@ public final class StellarEngine {
         mob.level().levelEvent(2002,target.blockPosition(),0xb969dd);return affected;
     }
     public static void tick(Mob mob) {
-        MobState s=state(mob);if(s==null||mob.tickCount%20!=0||!mob.isAlive())return;
+        MobState s=state(mob);if(s==null||!mob.isAlive()||mob.isRemoved())return;
+        if(s.active(Trait.ONE_UP)&&!s.oneUpSpent) {
+            float maximum=mob.getMaxHealth(),limit=(float)Math.min(maximum,ConfigStore.get().maxHealth);
+            float health=mob.getHealth();
+            if(Float.isFinite(maximum)&&Float.isFinite(limit)&&Float.isFinite(health)&&health>0&&health<maximum*0.25f&&health<limit&&ready(mob,s,Trait.ONE_UP)) {
+                // Consume before invoking the cancellable healing hook, so re-entry,
+                // partial healing or cancellation cannot grant repeat activations.
+                s.oneUpSpent=true;s.disabled.add(Trait.ONE_UP);s.save(mob);
+                mob.heal(limit-health);
+                // A healing-event multiplier must not expand this activation's cap.
+                if(mob.getHealth()>limit)mob.setHealth(limit);
+            }
+        }
+        if(mob.tickCount%20!=0)return;
         if(s.active(Trait.REGEN)&&!mob.isOnFire()&&mob.getTarget()!=null && ready(mob,s,Trait.REGEN))mob.heal(1);
     }
     public static void hud(ServerPlayer player) {

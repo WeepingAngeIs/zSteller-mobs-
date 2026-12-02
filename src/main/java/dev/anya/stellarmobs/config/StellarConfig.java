@@ -42,6 +42,8 @@ public final class StellarConfig {
             if (t == Trait.YOINK) {rule.cooldownTicks=200;rule.strength=0.45;}
             if (t == Trait.ALCHEMIST) {rule.cooldownTicks=160;rule.chance=0.45;}
             if (t == Trait.DISARM) {rule.cooldownTicks=200;rule.chance=0.15;}
+            // A newly available ability must not silently expand an existing pool.
+            if (t == Trait.ONE_UP) rule.enabled=false;
             traits.put(t.id(),rule);
         }
     }

@@ -29,7 +29,7 @@ record = {
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-jar = root / 'build/libs/stellar-mobs-0.1.0-test.2.jar'
+jar = root / 'build/libs/stellar-mobs-0.1.0-test.3.jar'
 jar_hash = None
 if jar.is_file():
     jar_hash = sha(jar)
@@ -70,7 +70,8 @@ if steps['build'] == 'success' and (not record['unit_suites'] or
     errors.append('Successful build step has missing, empty, or failed unit evidence')
 
 expected_game_tests = sum(len(re.findall(r'(?m)^\s*@GameTest\s*\(', path.read_text()))
-                          for path in (root / 'src/evidence').glob('**/*.java'))
+                          for path in (root / 'src/evidence').glob('**/*.java')
+                          if '@GameTestHolder("stellarmobsevidence")' in path.read_text())
 record['expected_game_test_annotations'] = expected_game_tests
 record['game_test_runs'] = {}
 for stage in ('standalone',):
