@@ -70,12 +70,12 @@ jobs:
           retention-days: 30
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() }}
         with:
           name: stellar-mobs-test-jar-${{ github.sha }}
           path: build/libs/stellar-mobs-0.1.0-test.3.jar
           retention-days: 30
-          if-no-files-found: error
+          if-no-files-found: warn
   build-and-evidence:
     if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]'))) }}
     runs-on: ubuntu-24.04

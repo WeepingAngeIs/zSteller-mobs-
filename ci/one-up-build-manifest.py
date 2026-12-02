@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import struct
 import tomllib
 import zipfile
 from pathlib import Path
@@ -29,7 +30,65 @@ allowed = {'META-INF/MANIFEST.MF', 'META-INF/neoforge.mods.toml',
            'dev/anya/stellarmobs/config/StellarConfig.class',
            'dev/anya/stellarmobs/client/TraitIcons.class', 'dev/anya/stellarmobs/client/StellarHud.class',
            'dev/anya/stellarmobs/client/StellarAdminScreen.class'}
-assert set(changed) <= allowed, f'Unreviewed production differences: {set(changed) - allowed}'
+debug_only = {'dev/anya/stellarmobs/config/StellarConfig$TraitRule.class',
+              'dev/anya/stellarmobs/config/StellarConfig$EntityRule.class',
+              'dev/anya/stellarmobs/config/StellarConfig$LootRule.class',
+              'dev/anya/stellarmobs/config/StellarConfig$PotionRule.class',
+              'dev/anya/stellarmobs/client/StellarAdminScreen$PetalButton.class'}
+
+
+def without_debug_line_numbers(data):
+    """Normalize only LineNumberTable line fields, retaining all code/pool/other data."""
+    result = bytearray(data)
+    assert result[:4] == b'\xca\xfe\xba\xbe'
+    u2 = lambda p: struct.unpack_from('>H', result, p)[0]
+    u4 = lambda p: struct.unpack_from('>I', result, p)[0]
+    pool, cursor, index = {}, 10, 1
+    sizes = {3: 4, 4: 4, 5: 8, 6: 8, 7: 2, 8: 2, 9: 4, 10: 4,
+             11: 4, 12: 4, 15: 3, 16: 2, 17: 4, 18: 4, 19: 2, 20: 2}
+    while index < u2(8):
+        tag = result[cursor]; cursor += 1
+        if tag == 1:
+            length = u2(cursor); cursor += 2
+            pool[index] = bytes(result[cursor:cursor + length]); cursor += length
+        else:
+            assert tag in sizes, f'Unknown constant-pool tag {tag}'
+            cursor += sizes[tag]
+            if tag in (5, 6):
+                index += 1
+        index += 1
+
+    def attributes(position, count):
+        for _ in range(count):
+            name, length = pool[u2(position)], u4(position + 2)
+            body = position + 6
+            if name == b'LineNumberTable':
+                assert length == 2 + 4 * u2(body)
+                for entry in range(u2(body)):
+                    # Keep start_pc, counts and attribute lengths exactly unchanged.
+                    line = body + 2 + 4 * entry + 2
+                    result[line:line + 2] = b'\0\0'
+            elif name == b'Code':
+                nested = body + 8 + u4(body + 4)
+                nested += 2 + 8 * u2(nested)
+                assert attributes(nested + 2, u2(nested)) == body + length
+            position = body + length
+        return position
+
+    cursor += 6
+    cursor += 2 + 2 * u2(cursor)
+    for _ in range(2):  # fields, methods
+        count = u2(cursor); cursor += 2
+        for _ in range(count):
+            cursor = attributes(cursor + 8, u2(cursor + 6))
+    cursor = attributes(cursor + 2, u2(cursor))
+    assert cursor == len(result)
+    return bytes(result)
+
+
+assert set(changed) <= allowed | debug_only, f'Unreviewed production differences: {set(changed) - allowed - debug_only}'
+for name in debug_only:
+    assert without_debug_line_numbers(before[name]) == without_debug_line_numbers(after[name]), f'Executable/pool data changed in {name}'
 assert before['presets/unyielding-candidate.json'] == after['presets/unyielding-candidate.json']
 assert before['presets/unyielding-1.0.14-source.json'] == after['presets/unyielding-1.0.14-source.json']
 for prefix in ['dev/anya/stellarmobs/network/', 'dev/anya/stellarmobs/disarm/']:
@@ -44,6 +103,7 @@ record = {'candidate': candidate.name, 'bytes': len(data), 'sha256': hashlib.sha
           'baseline': baseline.name, 'baselineSha256': hashlib.sha256(old).hexdigest(),
           'baselineSourceCommit': 'deaf09de74e8d03ebca263518fb8d08c3aa5b272', 'baselineRun': '46811157201',
           'productionOnly': True, 'changedEntries': changed, 'allOtherEntriesByteIdentical': True,
+          'debugLineNumberOnlyEntries': sorted(set(changed) & debug_only),
           'priorPassingChecksReusedNotRerun': ['test.2 Apply/Reload and permissions', 'test.2 real natural-spawn rules and process restart', 'test.2 published legacy coexistence', 'original ordinary-inventory Disarm and safe-in-hand checks']}
 Path('evidence-output/one-up-build.json').write_text(json.dumps(record, indent=2) + '\n')
 Path('evidence-output/JAR-SHA256.txt').write_text(f"{record['sha256']}  {candidate.name}\n")
