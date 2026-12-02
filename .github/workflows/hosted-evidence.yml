@@ -8,6 +8,72 @@ concurrency:
   group: stellar-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  editor-compact-banner:
+    if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[editor-banner]') }}
+    name: Compact informational banner and native input only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ALSOFT_DRIVERS: 'null'
+      STELLAR_EDITOR_PROFILE: 'standalone'
+      STELLAR_EDITOR_EXPECT_FIX: 'true'
+      STELLAR_EDITOR_VISIBILITY: 'true'
+      STELLAR_EDITOR_VISIBILITY_COMPACT_ONLY: 'true'
+      STELLAR_EDITOR_BANNER_ONLY: 'true'
+      STELLAR_EDITOR_SUBJECT_JAR: 'build/libs/stellar-mobs-0.1.0-test.7.jar'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retain exact passed test.6 for byte comparison only
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 15642521686
+          run-id: 46947059970
+          github-token: ${{ github.token }}
+          path: baseline
+          merge-multiple: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Build only the narrow banner candidate
+        id: build
+        run: |
+          mkdir -p evidence-output
+          set -o pipefail
+          java -version 2> evidence-output/java-version.txt
+          gradle --no-daemon jar 2>&1 | tee evidence-output/editor-banner-build.log
+          python3 ci/editor-visibility-build.py
+      - name: Render compact captions and native navigation against the packaged JAR
+        id: client
+        timeout-minutes: 15
+        run: bash ci/editor-flow-evidence.sh
+      - name: Verify complete captions, control clearance and unchanged server rules
+        if: always()
+        env:
+          STELLAR_OUTCOME_BUILD: ${{ steps.build.outcome }}
+          STELLAR_OUTCOME_CLIENT: ${{ steps.client.outcome }}
+        run: python3 ci/editor-banner-manifest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stellar-editor-banner-evidence-${{ github.sha }}
+          path: evidence-output/
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: stellar-mobs-test-jar-${{ github.sha }}
+          path: build/libs/stellar-mobs-0.1.0-test.7.jar
+          retention-days: 30
+          if-no-files-found: error
   editor-world-visibility:
     if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[editor-visible]') }}
     name: Compact editor world visibility and native Apply Reload
@@ -348,7 +414,7 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
   build-and-evidence:
-    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]') || contains(github.event.head_commit.message, '[worn-backpack]') || contains(github.event.head_commit.message, '[worn-ineligible]') || contains(github.event.head_commit.message, '[editor-visible]'))) }}
+    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]') || contains(github.event.head_commit.message, '[worn-backpack]') || contains(github.event.head_commit.message, '[worn-ineligible]') || contains(github.event.head_commit.message, '[editor-visible]') || contains(github.event.head_commit.message, '[editor-banner]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

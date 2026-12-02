@@ -66,6 +66,7 @@ public final class StellarAdminScreen extends Screen {
             button(px+10+i*tabW,py+28,tabW-3,18,choice.title,choice==tab,b->{tab=choice;fieldPage=0;rebuild();},"Open "+choice.title.toLowerCase(Locale.ROOT)+" settings");
         }
         int formX=px+14,formY=cy+12,formW=pw-28;
+        if(tab==Tab.WORLD||tab==Tab.VISUALS)formY=cy+captionHeight()+3;
         if(tab==Tab.MOBS||tab==Tab.TRAITS||tab==Tab.POTIONS) {
             browser();formY=cy+41;
             int previewW=pw>=450?100:60;
@@ -253,13 +254,15 @@ public final class StellarAdminScreen extends Screen {
     private void help(GuiGraphics g,String text,int mouseX,int mouseY) {
         g.renderTooltip(font,font.split(Component.literal(text),Math.min(220,pw-32)),mouseX,mouseY);
     }
+    private String sectionCaption() {
+        return tab==Tab.WORLD?(config.enabled?"New spawns · editable server preset":"New spawns paused · review preset before enabling")
+                :"Your display · saved independently of server rules";
+    }
+    private int captionHeight(){return font.split(Component.literal(sectionCaption()),pw-28).size()*font.lineHeight;}
     private void renderSection(GuiGraphics g,int mouseX,int mouseY) {
-        if(tab==Tab.WORLD) {
-            String caption=config.enabled?"New spawns · editable server preset":"New spawns paused · review preset before enabling";
-            g.drawString(font,font.plainSubstrByWidth(caption,pw-28),px+14,cy,config.enabled?0xFFA7DFCC:0xFFF2C7DA,false);
-            if(mouseX>px+12&&mouseX<px+pw-12&&mouseY>=cy&&mouseY<cy+10)help(g,config.provenance,mouseX,mouseY);
-        } else if(tab==Tab.VISUALS) {
-            g.drawString(font,font.plainSubstrByWidth("Your display · saved independently of server rules",pw-28),px+14,cy,0xFFA7DFCC,false);
+        if(tab==Tab.WORLD||tab==Tab.VISUALS) {
+            g.drawWordWrap(font,Component.literal(sectionCaption()),px+14,cy,pw-28,tab==Tab.VISUALS||config.enabled?0xFFA7DFCC:0xFFF2C7DA);
+            if(tab==Tab.WORLD&&mouseX>px+12&&mouseX<px+pw-12&&mouseY>=cy&&mouseY<cy+captionHeight())help(g,config.provenance,mouseX,mouseY);
         } else {
             String title=tab==Tab.MOBS?selectedEntity:tab==Tab.POTIONS?selectedPotion:selectedTrait.title()+(selectedTrait.implemented()?"":" · unavailable");
             int size=tab==Tab.TRAITS?browserTraits.size():browserIds.size();

@@ -24,6 +24,10 @@ if [ "${STELLAR_EDITOR_VISIBILITY_COMPACT_ONLY:-false}" = 'true' ]; then
   test "${STELLAR_EDITOR_VISIBILITY:-false}" = 'true'
   gradle_args+=(-PeditorVisibilityCompactOnly)
 fi
+if [ "${STELLAR_EDITOR_BANNER_ONLY:-false}" = 'true' ]; then
+  test "${STELLAR_EDITOR_VISIBILITY:-false}" = 'true'
+  gradle_args+=(-PeditorBanner)
+fi
 mkdir -p evidence-output/editor runs/editor-server
 cat > runs/editor-server/eula.txt <<'EOF'
 eula=true

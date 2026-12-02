@@ -77,6 +77,7 @@ public final class EditorFlowClient {
     private static String lastState = "";
     private static final boolean VISIBILITY = Boolean.getBoolean("stellarmobs.evidence.editorVisibility");
     private static final boolean COMPACT_ONLY = Boolean.getBoolean("stellarmobs.evidence.editorVisibilityCompactOnly");
+    private static final boolean BANNER_ONLY = Boolean.getBoolean("stellarmobs.evidence.editorBanner");
     private static boolean visibilityApplyPending, visibilityReloadPending;
     private static int visibilityScale;
     private static JsonObject visibilitySaved, visibilityReloaded;
@@ -279,6 +280,7 @@ public final class EditorFlowClient {
     }
 
     private static void plan() {
+        if (BANNER_ONLY) { planBanner(); return; }
         if (VISIBILITY) { planVisibility(); return; }
         snapshot("initial", observation -> {
             require(observation.get("permissionLevel").getAsInt() == 2, "Initial operator level was not exactly 2");
@@ -759,7 +761,10 @@ public final class EditorFlowClient {
                 entry.addProperty("originalFramebuffer", true);
                 entry.addProperty("intentionalHelpHover", hoverGuiX >= 0);
                 entry.addProperty("cursorViaProductionInputCallback", true);
-                if (mc.screen instanceof StellarAdminScreen) entry.add("layout", inspectLayout());
+                if (mc.screen instanceof StellarAdminScreen) {
+                    entry.add("layout", inspectLayout());
+                    if (BANNER_ONLY) entry.add("banner", inspectBanner());
+                }
             }
             entry.add("latestProductionEditorReply", sanitizedReply(lastEditor));
             entry.add("latestProductionHud", latestHud.deepCopy());
@@ -873,6 +878,7 @@ public final class EditorFlowClient {
         result.addProperty("expectedScreenshots", expectedScreenshots()); result.addProperty("capturedScreenshots", captures.size());
         result.addProperty("editorVisibilityScenario", VISIBILITY);
         result.addProperty("compactOnly", COMPACT_ONLY);
+        result.addProperty("bannerOnly", BANNER_ONLY);
         result.addProperty("cachedCursorParkingRequired", true);
         result.addProperty("cursorInputDispatch", "GLFW cursor position plus production MouseHandler.onMove callback; no mouse-field or rendering overrides");
         result.add("captures", captures.deepCopy()); result.add("results", results.deepCopy());
@@ -889,7 +895,9 @@ public final class EditorFlowClient {
     private static void finish() {
         try {
             require(captures.size() == expectedScreenshots(), "Screenshot sequence was incomplete");
-            if (VISIBILITY) {
+            if (BANNER_ONLY) {
+                require(results.has("compactBanner") && "passed".equals(results.getAsJsonObject("compactBanner").get("status").getAsString()), "Compact banner interaction incomplete");
+            } else if (VISIBILITY) {
                 require((COMPACT_ONLY || results.has("visibilityScale2")) && results.has("visibilityScale4") && "passed".equals(results.get("permissionChecks").getAsString()), "Visibility interaction sequence incomplete");
             } else {
                 require("passed".equals(results.get("pacedApplyReload").getAsString()) && "passed".equals(results.get("freshSpawnWithoutRestart").getAsString()) && "passed".equals(results.get("permissionChecks").getAsString()), "Required interaction results were incomplete");
@@ -900,12 +908,93 @@ public final class EditorFlowClient {
             writeManifest("complete", null);
             Files.writeString(directory.resolve("editor-complete.json"), StellarConfig.GSON.toJson(manifest("complete", null)));
             finished = true;
-            System.out.println("STELLAR_EDITOR_COMPLETE screenshots=" + captures.size() + " scenario=" + (VISIBILITY ? "world_visibility" : "apply_reload") + " permissions=passed");
+            System.out.println("STELLAR_EDITOR_COMPLETE screenshots=" + captures.size() + " scenario=" + (BANNER_ONLY ? "compact_banner" : VISIBILITY ? "world_visibility" : "apply_reload") + " permissions=" + (BANNER_ONLY ? "op2_open_only_prior_matrix_reused" : "passed"));
             Minecraft.getInstance().stop();
         } catch (Throwable ex) { fail(ex.toString()); }
     }
     /** Focused presentation regression; previous gameplay/Store It runs are not repeated. */
-    private static int expectedScreenshots() { return VISIBILITY ? (COMPACT_ONLY ? 9 : 17) : 9; }
+    private static int expectedScreenshots() { return BANNER_ONLY ? 4 : VISIBILITY ? (COMPACT_ONLY ? 9 : 17) : 9; }
+
+    /** One compact caption check; no Apply, non-op, normal-scale or gameplay matrix. */
+    private static void planBanner() {
+        require(VISIBILITY && COMPACT_ONLY, "Banner scenario requires the approved compact visibility fixture");
+        snapshot("initial", observation -> {
+            require(observation.get("permissionLevel").getAsInt() == 2, "Expected exactly op level two");
+            baseline = observation.getAsJsonObject("active").deepCopy();
+            require(!baseline.get("enabled").getAsBoolean(), "Fresh preset must start disabled");
+            expectedRevision = baseline.get("revision").getAsLong(); accepted = baseline.deepCopy();
+            authoritative(observation, accepted);
+        });
+        action("banner_compact_gui_scale", () -> {
+            Minecraft mc = Minecraft.getInstance(); require(mc.screen == null, "Expected visible world before editor");
+            mc.options.guiScale().set(4); mc.resizeDisplay();
+            require(Math.round(mc.getWindow().getGuiScale()) == 4, "Compact GUI scale unavailable");
+            log("fixture_gui_scale", detail("scale", 4));
+        });
+        delay("banner_settle_world", 800);
+        screenshot("banner-00-world.png", "Untouched compact world reference; no editor");
+        editor("banner_open_k", EditorFlowClient::pressK, reply -> {
+            requireConfigReply(reply, false, baselineChance(), expectedRevision, false);
+            visible(false, baselineChance()); inspectBanner();
+        });
+        screenshot("banner-01-world-warning.png", "Complete wrapped New spawns paused warning; shifted fields and clear world margins at GUI scale 4");
+        action("banner_visuals_native_tab", () -> { click(button("Visuals")); inspectBanner(); });
+        screenshot("banner-02-visuals-info.png", "Complete wrapped local-display information banner; native Visuals tab at GUI scale 4");
+        action("banner_world_native_tab", () -> click(button("World")));
+        action("banner_next_page", () -> {
+            click(footerArrow(">")); require(!hasField("Spawn chance"), "Native page arrow did not advance"); inspectLayout();
+        });
+        action("banner_wheel_back", () -> { scroll(1); require(hasField("Spawn chance"), "Native wheel did not return to the first page"); });
+        action("banner_native_draft_input", () -> { edit(false, "0.5"); visible(false, .5); require(button("Apply").active, "Apply was obscured or disabled by banner layout"); });
+        snapshot("banner_unsaved_draft", observation -> authoritative(observation, accepted));
+        editor("banner_native_reload_discards_draft", EditorFlowClient::clickReload, reply -> {
+            requireConfigReply(reply, false, baselineChance(), expectedRevision, false); visible(false, baselineChance()); inspectBanner();
+        });
+        snapshot("banner_after_reload", observation -> authoritative(observation, accepted));
+        screenshot("banner-03-native-reloaded.png", "Native compact typing and Reload discarded the unsubmitted draft; complete warning and footer remain readable");
+        action("banner_native_close", () -> { click(button("Close")); require(Minecraft.getInstance().screen == null, "Native Close did not return to the world"); });
+        server("finish", reply -> {
+            JsonObject observation = reply.getAsJsonObject("observation"); authoritative(observation, baseline);
+            require(observation.getAsJsonObject("disk").get("sha256").equals(observations.getAsJsonObject("snapshot:initial").getAsJsonObject("disk").get("sha256")), "Read-only banner check changed the saved preset");
+            JsonObject result = new JsonObject(); result.addProperty("status", "passed"); result.addProperty("scale", 4);
+            result.addProperty("nativeTabsPageWheelTextReloadClose", true); result.addProperty("noApplyOrGameplayRerun", true);
+            result.addProperty("serverConfigAndDiskUnchanged", true); result.addProperty("revision", expectedRevision);
+            result.addProperty("retainedMatrixRun", "46947059970"); results.add("compactBanner", result);
+        });
+    }
+
+    /** Observe font wrapping and actual field bounds; original frames establish rendered readability. */
+    private static JsonObject inspectBanner() {
+        inspectLayout();
+        Minecraft mc = Minecraft.getInstance(); String tabName = Objects.toString(readScreen("tab"));
+        require(tabName.equals("WORLD") || tabName.equals("VISUALS"), "Unexpected banner tab");
+        String text = tabName.equals("WORLD") ? "New spawns paused · review preset before enabling" : "Your display · saved independently of server rules";
+        int x = (int)readScreen("px") + 14, y = (int)readScreen("cy"), width = (int)readScreen("pw") - 28;
+        var lines = mc.font.split(net.minecraft.network.chat.Component.literal(text), width);
+        require(lines.size() == 2 && mc.font.width(text) > width, "Expected the known two-line compact caption");
+        JsonArray wrapped = new JsonArray(); List<String> words = new ArrayList<>();
+        for (var line : lines) {
+            require(mc.font.width(line) <= width, "Wrapped caption exceeds the panel");
+            StringBuilder value = new StringBuilder();
+            line.accept((index, style, codepoint) -> { value.appendCodePoint(codepoint); return true; });
+            wrapped.add(value.toString()); words.add(value.toString());
+        }
+        require(String.join(" ", words).equals(text), "Caption wrapping lost text");
+        int firstLabelY = Integer.MAX_VALUE;
+        try {
+            for (Object label : (List<?>)readScreen("labels")) {
+                var field = label.getClass().getDeclaredField("y"); field.setAccessible(true);
+                firstLabelY = Math.min(firstLabelY, (int)field.get(label));
+            }
+        } catch (ReflectiveOperationException ex) { throw new IllegalStateException("Read-only banner label observation failed", ex); }
+        int end = y + lines.size() * mc.font.lineHeight;
+        require(firstLabelY >= end + 3 && firstLabelY < (int)readScreen("bottom"), "Wrapped banner overlaps setting labels");
+        JsonObject result = new JsonObject(); result.addProperty("text", text); result.add("wrappedLines", wrapped);
+        result.addProperty("x", x); result.addProperty("y", y); result.addProperty("width", width); result.addProperty("bottom", end);
+        result.addProperty("firstSettingLabelY", firstLabelY); result.addProperty("completeText", true);
+        result.addProperty("fieldLabelsClear", true); result.addProperty("readOnlyObservation", true);
+        return result;
+    }
 
     private static void planVisibility() {
         snapshot("initial", observation -> {
