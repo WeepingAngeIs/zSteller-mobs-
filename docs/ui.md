@@ -9,7 +9,7 @@ concurrency checking. A denied response never opens the screen.
 
 ## Layout and controls
 
-The prepared test.6 editor removes the full-screen backdrop and keeps clear world
+The verified test.6 editor removes the full-screen backdrop and keeps clear world
 margins around its bounded panel. The exact change, retained evidence and hosted
 verification status are recorded in [the world-visibility audit](editor-world-visibility.md).
 
@@ -78,6 +78,20 @@ documentation, and the upstream 1.21.1 `RegisterGuiLayersEvent`, `ClientTickEven
 and `ClientPlayerNetworkEvent` source. No legacy mod UI or artwork was copied.
 
 ## Reviewed hosted captures
+
+Exact test.6 source `c1ba3de937723a314a0590b353859cceafbe6fc1` passed the focused
+world-visibility and native editor flow in
+[run 46947059970](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46947059970).
+All 17 original frames were reviewed: all five tabs at scales 2 and 4, two
+untouched world references, two intentional wrapped-help hovers, two native
+Reload results and the compact non-op denial. The world remains unblurred around
+the bounded panel, captured field labels are readable, and footer controls stay
+separate. Compact browser fields use one column. Long information banners still
+truncate, and not every individual field page has its own capture. The exact
+JAR hash, original filenames, strict pixel comparisons, permission checks and
+limits are in the [world-visibility report](editor-world-visibility.md).
+Gameplay/network/config/HUD/assets retain exact test.4 bytes; this UI check does
+not relabel prior gameplay evidence as a fresh test.6 runtime pass.
 
 Run [46576709888](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46576709888) produced 18 original 1280×960 framebuffer captures. All were inspected. The editor's custom labels, icons and golem portrait are sharp; browser and footer controls remain separated at GUI scales 2, 3 and 4. That test.1 screen drew Minecraft's background blur before custom content, preventing the subsequent widget pass from blurring those labels and portraits. Its full-screen backdrop is superseded by the test.6 world-visibility change above. Startup toasts and hover tooltips do not cover the retained captures.
 
