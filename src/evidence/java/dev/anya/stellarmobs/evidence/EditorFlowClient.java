@@ -59,6 +59,7 @@ public final class EditorFlowClient {
     private static boolean failureFramePending;
     private static JsonObject identity, baseline, accepted, lastEditor, latestHud = new JsonObject();
     private static JsonObject latestObservation, nonopBefore, rapidProbe, rapidAnchor;
+    private static JsonObject rapidSavedReply, rapidPostSaveReloadReply, rapidPostSaveReloadProbe;
     private static long editorSerial, expectedRevision, lastEditorTick;
     private static String pendingServerAction;
     private static JsonObject serverReply;
@@ -66,6 +67,9 @@ public final class EditorFlowClient {
     private static boolean rapidArmed, rapidSubmitted, rapidTimedOut;
     private static long rapidApplySerial, rapidApplyNanos;
     private static int rapidApplyTick;
+    private static long rapidSavedSerial, rapidPostSaveReloadSerial;
+    private static int rapidSavedTick, rapidPostSaveReloadTick;
+    private static boolean rapidPostSaveReloadWaiting;
     private static String rapidClassification;
     private static int freshEntityId = -1;
     private static Capture capture;
@@ -183,8 +187,8 @@ public final class EditorFlowClient {
                 log("production_editor_reply", sanitizedReply(reply));
             } catch (RuntimeException ex) { fail("Could not observe production reply: " + ex); }
             finally { productionEditor.accept(json); }
-            // The real consumer has rebuilt the actual editor before any rapid
-            // input is delivered. This is the only same-tick burst in the plan.
+            // The real consumer has rebuilt the actual editor before rapid
+            // input is delivered. Candidate checks also reload in the Saved callback.
             if (rapidArmed && !failurePending && reply != null) {
                 try {
                     rapidArmed = false;
@@ -197,6 +201,29 @@ public final class EditorFlowClient {
                     click(button("Apply"));
                     EditorFlowEvidence.request("snapshot:rapid_probe");
                     log("rapid_apply_submitted", detail("replyToApplyClientTicks", ticks - lastEditorTick));
+                } catch (Throwable ex) { fail(ex.toString()); }
+            } else if (Boolean.getBoolean("stellarmobs.evidence.editor.expectFix") && rapidSubmitted
+                    && rapidSavedReply == null && !failurePending && reply != null) {
+                try {
+                    requireConfigReply(reply, true, 1, expectedRevision + 1, true);
+                    rapidSavedReply = reply.deepCopy();
+                    rapidSavedSerial = editorSerial;
+                    rapidSavedTick = ticks;
+                    log("rapid_saved_acknowledgment", sanitizedReply(reply));
+                    rapidPostSaveReloadWaiting = true;
+                    clickReload();
+                    EditorFlowEvidence.request("snapshot:rapid_reload_after_save");
+                    log("immediate_reload_after_saved", detail("savedReplyToReloadClientTicks", ticks - rapidSavedTick));
+                } catch (Throwable ex) { fail(ex.toString()); }
+            } else if (rapidPostSaveReloadWaiting && !failurePending && reply != null) {
+                try {
+                    requireConfigReply(reply, true, 1, expectedRevision + 1, false);
+                    require(reply.getAsJsonObject("config").equals(rapidSavedReply.getAsJsonObject("config")), "Immediate Reload did not retain the just-acknowledged save");
+                    rapidPostSaveReloadReply = reply.deepCopy();
+                    rapidPostSaveReloadSerial = editorSerial;
+                    rapidPostSaveReloadTick = ticks;
+                    rapidPostSaveReloadWaiting = false;
+                    log("immediate_reload_acknowledgment", sanitizedReply(reply));
                 } catch (Throwable ex) { fail(ex.toString()); }
             }
         };
@@ -267,6 +294,8 @@ public final class EditorFlowClient {
         pace("rapid_reload");
         step("rapid_reload_and_apply", 15000, () -> {
             rapidProbe = null; rapidAnchor = null; rapidSubmitted = false; rapidTimedOut = false;
+            rapidSavedReply = null; rapidPostSaveReloadReply = null; rapidPostSaveReloadProbe = null;
+            rapidPostSaveReloadWaiting = false;
             rapidArmed = true;
             clickReload();
             EditorFlowEvidence.request("snapshot:rapid_reload_anchor");
@@ -287,9 +316,10 @@ public final class EditorFlowClient {
                 authoritative(rapidProbe, accepted);
                 require(button("Apply").active, "Production timeout did not re-enable Apply");
             } else {
-                requireConfigReply(lastEditor, true, 1, expectedRevision + 1, true);
+                JsonObject saved = Boolean.getBoolean("stellarmobs.evidence.editor.expectFix") ? rapidSavedReply : lastEditor;
+                requireConfigReply(saved, true, 1, expectedRevision + 1, true);
                 expectedRevision++;
-                accepted = lastEditor.getAsJsonObject("config").deepCopy();
+                accepted = saved.getAsJsonObject("config").deepCopy();
                 rapidClassification = "acknowledged_and_retained";
                 authoritative(rapidProbe, accepted);
             }
@@ -310,15 +340,23 @@ public final class EditorFlowClient {
             rapid.addProperty("humanInteractionPaceKnown", false);
             results.add("rapidInteraction", rapid);
             log("rapid_result", rapid.deepCopy());
+            if (Boolean.getBoolean("stellarmobs.evidence.editor.expectFix")) {
+                require(probeTick >= anchorTick && probeTick - anchorTick < 5, "Candidate rapid Apply was not observed within five server ticks of Reload");
+                verifyImmediateReload();
+            }
         });
-        screenshot("06-rapid-result.png", "Actual rapid Apply outcome; classification and precise timing are recorded separately from the paced sequence");
+        screenshot("06-rapid-result.png", Boolean.getBoolean("stellarmobs.evidence.editor.expectFix")
+                ? "Successful rapid Apply followed immediately by actual Reload; separate Saved and Reload replies retained with the same revision and values"
+                : "Actual rapid Apply outcome; classification and precise timing are recorded separately from the paced sequence");
         pace("rapid_resolution_reload");
         editor("rapid_resolution_reload", EditorFlowClient::clickReload, reply -> {
             requireConfigReply(reply, accepted.get("enabled").getAsBoolean(), accepted.get("spawnChance").getAsDouble(), expectedRevision, false);
             visible(accepted.get("enabled").getAsBoolean(), accepted.get("spawnChance").getAsDouble());
         });
         snapshot("rapid_resolved", observation -> authoritative(observation, accepted));
-        screenshot("07-rapid-reloaded.png", "Real paced Reload after the rapid attempt; no optimistic local value is used as proof of persistence");
+        screenshot("07-rapid-reloaded.png", Boolean.getBoolean("stellarmobs.evidence.editor.expectFix")
+                ? "A second, paced Reload preserved the saved revision and values after the immediate Apply-to-Reload pair"
+                : "Real paced Reload after the rapid attempt; no optimistic local value is used as proof of persistence");
 
         // Always restore through a real Apply, including when the rapid request
         // was lost. No fixture request can change the production configuration.
@@ -368,12 +406,46 @@ public final class EditorFlowClient {
     }
 
     private static boolean rapidResolved() {
+        if (Boolean.getBoolean("stellarmobs.evidence.editor.expectFix"))
+            return rapidSavedReply != null && rapidPostSaveReloadReply != null && rapidPostSaveReloadProbe != null;
         if (editorSerial > rapidApplySerial) return true;
         if (ticks - rapidApplyTick > 225 && System.nanoTime() - rapidApplyNanos >= 11_000_000_000L) {
             rapidTimedOut = true;
             return true;
         }
         return false;
+    }
+
+    private static void verifyImmediateReload() {
+        require(rapidSavedReply != null && rapidPostSaveReloadReply != null && rapidPostSaveReloadProbe != null, "Immediate Reload evidence is incomplete");
+        requireConfigReply(rapidPostSaveReloadReply, true, 1, expectedRevision, false);
+        authoritative(rapidPostSaveReloadProbe, accepted);
+        visible(true, 1);
+        long writeTick = rapidProbe.get("tick").getAsLong(), reloadTick = rapidPostSaveReloadProbe.get("tick").getAsLong();
+        long writeGameTime = rapidProbe.get("gameTime").getAsLong(), reloadGameTime = rapidPostSaveReloadProbe.get("gameTime").getAsLong();
+        require(rapidProbe.has("productionRequestDeadline") && rapidPostSaveReloadProbe.has("productionRequestDeadline")
+                && rapidProbe.get("productionThrottleReadOnly").getAsBoolean() && rapidPostSaveReloadProbe.get("productionThrottleReadOnly").getAsBoolean(), "Missing read-only write-deadline observation for immediate Reload");
+        long writeDeadline = rapidProbe.get("productionRequestDeadline").getAsLong();
+        long reloadDeadline = rapidPostSaveReloadProbe.get("productionRequestDeadline").getAsLong();
+        require(reloadTick >= writeTick && reloadTick - writeTick < 5 && reloadGameTime >= writeGameTime
+                && reloadGameTime < writeDeadline && reloadDeadline == writeDeadline, "Immediate Reload was not observed inside the unchanged write-throttle window");
+        require(rapidPostSaveReloadSerial > rapidSavedSerial && rapidPostSaveReloadTick - rapidSavedTick < 200, "Immediate Reload did not receive a distinct reply before the production timeout");
+        JsonObject result = new JsonObject();
+        result.addProperty("status", "passed");
+        result.addProperty("savedReplySerial", rapidSavedSerial); result.addProperty("reloadReplySerial", rapidPostSaveReloadSerial);
+        result.addProperty("savedReplyClientTick", rapidSavedTick); result.addProperty("reloadReplyClientTick", rapidPostSaveReloadTick);
+        result.addProperty("writeObserverServerTick", writeTick); result.addProperty("reloadObserverServerTick", reloadTick);
+        result.addProperty("observedServerTickGap", reloadTick - writeTick);
+        result.addProperty("writeObserverGameTime", writeGameTime); result.addProperty("reloadObserverGameTime", reloadGameTime);
+        result.addProperty("writeRequestDeadline", writeDeadline); result.addProperty("reloadObserverDeadline", reloadDeadline);
+        result.addProperty("withinWriteThrottleWindow", true); result.addProperty("productionTimeoutObserved", false);
+        result.addProperty("savedRevision", rapidSavedReply.getAsJsonObject("config").get("revision").getAsLong());
+        result.addProperty("reloadedRevision", rapidPostSaveReloadReply.getAsJsonObject("config").get("revision").getAsLong());
+        JsonObject saved = sanitizedReply(rapidSavedReply), reloaded = sanitizedReply(rapidPostSaveReloadReply);
+        saved.addProperty("serial", rapidSavedSerial); reloaded.addProperty("serial", rapidPostSaveReloadSerial);
+        result.add("savedAcknowledgment", saved); result.add("reloadAcknowledgment", reloaded);
+        results.add("rapidReloadAfterSave", result);
+        log("immediate_reload_result", result.deepCopy());
     }
 
     private static void assertFreshSpawn(JsonObject observation) {
@@ -454,6 +526,7 @@ public final class EditorFlowClient {
             log("server_observation", summary);
             if (action.equals("snapshot:rapid_probe")) rapidProbe = observation.deepCopy();
             if (action.equals("snapshot:rapid_reload_anchor")) rapidAnchor = observation.deepCopy();
+            if (action.equals("snapshot:rapid_reload_after_save")) rapidPostSaveReloadProbe = observation.deepCopy();
             if (action.equals(pendingServerAction)) { serverReply = reply.deepCopy(); serverSerial++; }
         } catch (Throwable ex) { fail(ex.toString()); }
     }

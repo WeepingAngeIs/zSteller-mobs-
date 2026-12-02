@@ -7,7 +7,7 @@ from pathlib import Path
 
 root = Path('evidence-output')
 root.mkdir(exist_ok=True)
-jar = Path('baseline/stellar-mobs-0.1.0-test.1.jar')
+jar = Path(os.environ.get('STELLAR_EDITOR_SUBJECT_JAR', 'baseline/stellar-mobs-0.1.0-test.1.jar'))
 def read_json(path):
     try:
         return json.loads(path.read_text())
@@ -30,6 +30,7 @@ manifest = {
     'fixtureCommit': os.environ.get('GITHUB_SHA'),
     'baselineRun': os.environ.get('STELLAR_BASELINE_RUN'),
     'baselineCommit': os.environ.get('STELLAR_BASELINE_COMMIT'),
+    'comparisonRole': 'candidate_fix' if os.environ.get('STELLAR_EDITOR_EXPECT_FIX') == 'true' else 'exact_delivered_baseline',
     'productionJar': {'name': jar.name, 'bytes': jar.stat().st_size if jar.exists() else None,
                       'sha256': hashlib.sha256(jar.read_bytes()).hexdigest() if jar.exists() else None,
                       'expectedSha256': os.environ.get('STELLAR_TEST_JAR_SHA256')},
@@ -60,6 +61,14 @@ require(server.get('status') == 'observed' and server.get('observationsOnly') is
         'Dedicated server did not finish its observation sequence')
 require(server.get('errors') == [], 'Server observer recorded errors or has no error record')
 metadata = server.get('metadata', {})
+for report, commit_field in [(client, 'fixtureCommit'), (metadata, 'commit')]:
+    require(report.get('githubRunId') == os.environ.get('GITHUB_RUN_ID')
+            and report.get('githubRunAttempt') == os.environ.get('GITHUB_RUN_ATTEMPT')
+            and report.get(commit_field) == os.environ.get('GITHUB_SHA'),
+            'A report belongs to a different run, attempt or fixture commit')
+require(client.get('comparisonRole') == manifest['comparisonRole'], 'Baseline/correction comparison role differs')
+require(metadata.get('versions', {}).get('stellarmobs') == ('0.1.0-test.2' if manifest['comparisonRole'] == 'candidate_fix' else '0.1.0-test.1'),
+        'Wrong Stellar Mobs version for this comparison')
 for side, identity in [('client', client.get('loadedProductionArtifact', {})),
                        ('server', metadata.get('loadedProductionArtifact', {}))]:
     require(identity.get('loadedJarSha256') == expected and identity.get('matchedWorkflowJar') is True,
@@ -141,6 +150,20 @@ classification = rapid.get('classification')
 require(classification in ['acknowledged_and_retained', 'silent_throttle_timeout_reverted'],
         'Rapid interaction is missing or inconclusive')
 regression = classification == 'silent_throttle_timeout_reverted'
+if manifest['comparisonRole'] == 'candidate_fix':
+    require(classification == 'acknowledged_and_retained' and rapid.get('withinFiveObservedServerTicks') is True,
+            'Corrected JAR did not retain Apply inside the reproduced timing window')
+    immediate = results.get('rapidReloadAfterSave', {})
+    require(immediate.get('status') == 'passed' and immediate.get('withinWriteThrottleWindow') is True
+            and immediate.get('productionTimeoutObserved') is False
+            and immediate.get('savedRevision') == immediate.get('reloadedRevision')
+            and immediate.get('savedReplySerial', -1) < immediate.get('reloadReplySerial', -1),
+            'Immediate Reload after the real Saved reply did not pass inside the write window')
+    after_save_reload = observations.get('snapshot:rapid_reload_after_save', {})
+    applied = observations.get('snapshot:rapid_probe', {})
+    require(after_save_reload.get('active') is not None and after_save_reload.get('active') == applied.get('active')
+            and after_save_reload.get('disk', {}).get('sha256') == applied.get('disk', {}).get('sha256'),
+            'Immediate Reload changed the acknowledged active or saved state')
 if regression:
     anchor = observations.get('snapshot:rapid_reload_anchor', {})
     probe = observations.get('snapshot:rapid_probe', {})

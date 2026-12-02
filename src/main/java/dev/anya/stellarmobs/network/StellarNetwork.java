@@ -15,6 +15,7 @@ import java.util.*;
 public final class StellarNetwork {
     public static Consumer<String> editorHandler=s->{};
     public static Consumer<String> hudHandler=s->{};
+    // Save-attempt deadlines only; opening or reloading the editor never consumes this budget.
     private static final Map<UUID,Long> requests=new HashMap<>();
     public record AdminRequest(String json) implements CustomPacketPayload {
         public static final Type<AdminRequest> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("stellarmobs","admin_request"));
@@ -36,9 +37,13 @@ public final class StellarNetwork {
         r.playToServer(AdminRequest.TYPE,AdminRequest.CODEC,(data,ctx)->ctx.enqueueWork(()->{
             if(!(ctx.player() instanceof ServerPlayer p))return;
             if(!p.hasPermissions(2)){reply(p,null,"Operator permission level 2 is required.",null);return;}
-            long tick=p.serverLevel().getGameTime();if(tick<requests.getOrDefault(p.getUUID(),-1L))return;
-            requests.put(p.getUUID(),tick+5);
             if(data.json.isEmpty()){open(p);return;}
+            long tick=p.serverLevel().getGameTime();
+            if(tick<requests.getOrDefault(p.getUUID(),-1L)){
+                reply(p,null,"Save requested too quickly. Wait briefly, then press Apply again. Changes were not saved.",null);
+                return;
+            }
+            requests.put(p.getUUID(),tick+5);
             try{var cfg=StellarConfig.GSON.fromJson(data.json,StellarConfig.class);String error=ConfigStore.apply(cfg,cfg.revision);reply(p,ConfigStore.get(),error,error==null?"Saved. Spawn/stat changes apply to new assignments; trait tuning and safety limits are live.":null);}
             catch(RuntimeException ex){reply(p,null,"Invalid preset payload.",null);}
         }));

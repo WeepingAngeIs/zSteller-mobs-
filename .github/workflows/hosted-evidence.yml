@@ -29,8 +29,8 @@ jobs:
           python3 ci/generate_fixture.py
           python3 -m unittest discover -s ci -p 'test_*.py' 2>&1 | tee evidence-output/source-audit-tests.log
           gradle --no-daemon build evidenceJar 2>&1 | tee evidence-output/build-and-unit.log
-          sha256sum build/libs/stellar-mobs-0.1.0-test.1.jar > evidence-output/JAR-SHA256.txt
-          echo "STELLAR_TEST_JAR_SHA256=$(sha256sum build/libs/stellar-mobs-0.1.0-test.1.jar | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
+          sha256sum build/libs/stellar-mobs-0.1.0-test.2.jar > evidence-output/JAR-SHA256.txt
+          echo "STELLAR_TEST_JAR_SHA256=$(sha256sum build/libs/stellar-mobs-0.1.0-test.2.jar | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
       - name: Dedicated server behavior using packaged production JAR
         id: standalone
         run: |
@@ -71,7 +71,7 @@ jobs:
         if: success()
         with:
           name: stellar-mobs-test-jar-${{ github.sha }}
-          path: build/libs/stellar-mobs-0.1.0-test.1.jar
+          path: build/libs/stellar-mobs-0.1.0-test.2.jar
           retention-days: 30
           if-no-files-found: error
   editor-apply-reload:
@@ -91,6 +91,8 @@ jobs:
       STELLAR_EDITOR_PROFILE: ${{ matrix.profile }}
       STELLAR_BASELINE_RUN: '46576709888'
       STELLAR_BASELINE_COMMIT: 'f73eef6be87abcad336e8b8515c2e21e64c9f791'
+      STELLAR_EDITOR_SUBJECT_JAR: 'baseline/stellar-mobs-0.1.0-test.1.jar'
+      STELLAR_EDITOR_EXPECT_FIX: ${{ contains(github.event.head_commit.message, '[editor-fix]') && 'true' || 'false' }}
       LIBGL_ALWAYS_SOFTWARE: '1'
       ALSOFT_DRIVERS: 'null'
     steps:
@@ -115,6 +117,24 @@ jobs:
           echo "$STELLAR_TEST_JAR_SHA256  baseline/stellar-mobs-0.1.0-test.1.jar" | sha256sum --check
           test "$(stat -c%s baseline/stellar-mobs-0.1.0-test.1.jar)" = '131877'
           java -version 2> evidence-output/java-version.txt
+      - name: Build the narrow correction on the free hosted runner
+        if: ${{ env.STELLAR_EDITOR_EXPECT_FIX == 'true' }}
+        run: |
+          set -o pipefail
+          gradle --no-daemon jar 2>&1 | tee evidence-output/candidate-build.log
+          python3 - <<'PY'
+          from pathlib import Path
+          import tomllib, zipfile
+          jar = Path('build/libs/stellar-mobs-0.1.0-test.2.jar')
+          with zipfile.ZipFile(jar) as archive:
+              meta = tomllib.loads(archive.read('META-INF/neoforge.mods.toml').decode())
+              assert [m['modId'] for m in meta['mods']] == ['stellarmobs']
+              assert meta['mods'][0]['version'] == '0.1.0-test.2'
+              assert not any('/evidence/' in n or 'stellarmobsevidence' in n for n in archive.namelist())
+          print('Verified production-only corrected test.2 JAR')
+          PY
+          echo "STELLAR_TEST_JAR_SHA256=$(sha256sum build/libs/stellar-mobs-0.1.0-test.2.jar | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
+          echo "STELLAR_EDITOR_SUBJECT_JAR=$(realpath build/libs/stellar-mobs-0.1.0-test.2.jar)" >> "$GITHUB_ENV"
       - name: Real editor Apply and Reload on disposable dedicated server
         id: editor
         timeout-minutes: 19
@@ -129,5 +149,12 @@ jobs:
         with:
           name: stellar-editor-flow-${{ matrix.profile }}-${{ github.sha }}
           path: evidence-output/
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() && env.STELLAR_EDITOR_EXPECT_FIX == 'true' && matrix.profile == 'standalone' }}
+        with:
+          name: stellar-mobs-test-jar-${{ github.sha }}
+          path: build/libs/stellar-mobs-0.1.0-test.2.jar
           retention-days: 30
           if-no-files-found: error

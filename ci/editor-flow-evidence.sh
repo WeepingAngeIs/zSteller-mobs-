@@ -5,7 +5,7 @@ test "${GITHUB_ACTIONS:-}" = 'true'
 test "${RUNNER_ENVIRONMENT:-}" = 'github-hosted'
 test "${GITHUB_REPOSITORY:-}" = 'WeepingAngeIs/zSteller-mobs-'
 test "${GITHUB_REF:-}" = 'refs/heads/codex/stellar-mobs-20261130'
-jar_path="$(realpath baseline/stellar-mobs-0.1.0-test.1.jar)"
+jar_path="$(realpath "${STELLAR_EDITOR_SUBJECT_JAR:-baseline/stellar-mobs-0.1.0-test.1.jar}")"
 test -f "$jar_path"
 echo "$STELLAR_TEST_JAR_SHA256  $jar_path" | sha256sum --check
 gradle_args=(--no-daemon "-PstellarEvidenceJar=$jar_path")

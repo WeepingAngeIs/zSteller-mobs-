@@ -29,7 +29,7 @@ record = {
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-jar = root / 'build/libs/stellar-mobs-0.1.0-test.1.jar'
+jar = root / 'build/libs/stellar-mobs-0.1.0-test.2.jar'
 jar_hash = None
 if jar.is_file():
     jar_hash = sha(jar)
