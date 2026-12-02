@@ -65,6 +65,17 @@ previous evidence and are not repeated. No installation or cutover is authorized
 
 ## Result
 
+The first [run 46985090692](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46985090692),
+source `37d987422808ebf1c06b0c41abbadd6c6e044fde`, compiled the production
+code but the exact version gate rejected the archive: the Gradle/JAR version was
+test.7 while both literal mod metadata declarations still said test.6. The
+rendered client step was skipped and no successful candidate artifact or original
+frame was delivered. Its [failure evidence artifact 15662070703](https://github.com/WeepingAngeIs/zSteller-mobs-/actions/runs/46985090692/artifacts/15662070703)
+is retained as failure. The correction changes only the two version declarations
+and the evidence mod's dependency upper bound to include test.7. The exact
+version and byte-identity gates remain unchanged; this is a diagnosed packaging
+correction, not a blind retry or a repeated passing matrix.
+
 Hosted packaging and the single rendered check are pending. This prepared source
 is not yet a verified JAR. Results must identify the exact source, JAR digest,
 run, original captures and any remaining coverage limits.
