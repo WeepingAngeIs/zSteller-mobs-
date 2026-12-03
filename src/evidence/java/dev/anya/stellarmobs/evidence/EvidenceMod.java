@@ -42,8 +42,9 @@ public final class EvidenceMod {
             EditorFlowEvidence.register(modBus);
             if (OperatorNaturalEvidence.enabled()) OperatorNaturalEvidence.register();
             if (OperatorPersistenceEvidence.enabled()) OperatorPersistenceEvidence.register();
+            if (EntityExclusionEvidence.enabled()) EntityExclusionEvidence.register();
             if (FMLEnvironment.dist == Dist.CLIENT) {
-                if (OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled()) OperatorNaturalClient.register();
+                if (OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled() || EntityExclusionEvidence.enabled()) OperatorNaturalClient.register();
                 else EditorFlowClient.register();
             }
             return;

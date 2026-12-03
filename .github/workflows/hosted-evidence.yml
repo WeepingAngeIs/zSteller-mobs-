@@ -57,6 +57,60 @@ jobs:
           path: evidence-output/
           retention-days: 30
           if-no-files-found: error
+  entity-exclusion:
+    if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[entity-exclusion]') }}
+    name: Exact test.7 native per-entity exclusion and matched natural control
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ALSOFT_DRIVERS: 'null'
+      STELLAR_EDITOR_PROFILE: 'standalone'
+      STELLAR_EDITOR_SUBJECT_JAR: 'candidate/stellar-mobs-0.1.0-test.7.jar'
+      STELLAR_TEST_JAR_SHA256: '79cf5657cc147433eba8eca2b9badf571cefcacb5b924229b307cf3614ae2e4b'
+      STELLAR_ENTITY_EXCLUSION: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reuse the exact passed test.7 package without rebuilding it
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 15663125373
+          run-id: 46985598570
+          github-token: ${{ github.token }}
+          path: candidate
+          merge-multiple: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Verify unchanged exact package
+        run: |
+          mkdir -p evidence-output
+          echo "$STELLAR_TEST_JAR_SHA256  $STELLAR_EDITOR_SUBJECT_JAR" | sha256sum --check
+          test "$(stat -c%s "$STELLAR_EDITOR_SUBJECT_JAR")" = '142368'
+          java -version 2> evidence-output/java-version.txt
+      - name: Native zombie exclusion and matched natural control only
+        id: entity
+        timeout-minutes: 18
+        run: bash ci/editor-flow-evidence.sh
+      - name: Validate native entity rule, natural provenance and matched control
+        if: always()
+        env:
+          STELLAR_OUTCOME_ENTITY: ${{ steps.entity.outcome }}
+        run: python3 ci/entity-exclusion-manifest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stellar-entity-exclusion-${{ github.sha }}
+          path: evidence-output/
+          retention-days: 30
+          if-no-files-found: error
   operator-natural:
     if: ${{ github.ref == 'refs/heads/codex/stellar-mobs-20261130' && contains(github.event.head_commit.message, '[operator-natural]') }}
     name: Exact test.7 operator rules to real natural spawns
@@ -517,7 +571,7 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
   build-and-evidence:
-    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[operator-persistence]') || contains(github.event.head_commit.message, '[operator-natural]') || contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]') || contains(github.event.head_commit.message, '[worn-backpack]') || contains(github.event.head_commit.message, '[worn-ineligible]') || contains(github.event.head_commit.message, '[editor-visible]') || contains(github.event.head_commit.message, '[editor-banner]'))) }}
+    if: ${{ !(github.ref == 'refs/heads/codex/stellar-mobs-20261130' && (contains(github.event.head_commit.message, '[entity-exclusion]') || contains(github.event.head_commit.message, '[operator-persistence]') || contains(github.event.head_commit.message, '[operator-natural]') || contains(github.event.head_commit.message, '[editor-flow]') || contains(github.event.head_commit.message, '[lifecycle]') || contains(github.event.head_commit.message, '[one-up]') || contains(github.event.head_commit.message, '[store-it]') || contains(github.event.head_commit.message, '[worn-backpack]') || contains(github.event.head_commit.message, '[worn-ineligible]') || contains(github.event.head_commit.message, '[editor-visible]') || contains(github.event.head_commit.message, '[editor-banner]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

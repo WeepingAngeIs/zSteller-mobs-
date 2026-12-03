@@ -35,6 +35,8 @@ import org.lwjgl.glfw.GLFW;
  * No UI matrix, command spawn, direct config save, widget setter or UI mock. */
 public final class OperatorNaturalClient {
     private static final boolean PERSISTENCE = OperatorPersistenceEvidence.enabled();
+    private static final boolean ENTITY = EntityExclusionEvidence.enabled();
+    private static final String OBSERVER = ENTITY ? "entity" : PERSISTENCE ? "persistence" : "natural";
     private static final Deque<Step> steps = new ArrayDeque<>();
     private static final JsonArray inputs = new JsonArray(), captures = new JsonArray(), replies = new JsonArray();
     private static JsonObject baseline, accepted, latest, editorReply, hud = new JsonObject(), identity;
@@ -53,7 +55,7 @@ public final class OperatorNaturalClient {
                 JsonObject reply = JsonParser.parseString(json).getAsJsonObject();
                 require(reply.get("ok").getAsBoolean(), "Observer rejected action: " + reply);
                 latest = reply.getAsJsonObject("observation");
-                require(latest.getAsJsonObject(PERSISTENCE ? "persistence" : "natural").getAsJsonArray("errors").isEmpty(), "Server observer failed");
+                require(latest.getAsJsonObject(OBSERVER).getAsJsonArray("errors").isEmpty(), "Server observer failed");
                 log("server_observation", latest);
             } catch (Exception e) { fail(e); }
         };
@@ -70,7 +72,7 @@ public final class OperatorNaturalClient {
             require(System.nanoTime() - started < 420_000_000_000L, "Bounded natural client timeout at " + phase);
             if (mc.player == null || mc.level == null) return;
             if (mc.screen == null) { mc.player.setYRot(0); mc.player.setXRot(0); mc.player.yRotO = 0; mc.player.xRotO = 0; }
-            else if (PERSISTENCE) {
+            else if (PERSISTENCE || ENTITY) {
                 // Same native cursor callback used by the passed compact fixture;
                 // avoid incidental help covering the one value being captured.
                 double x = mc.getWindow().getScreenWidth() - 3 - (ticks & 1), y = mc.getWindow().getScreenHeight() - 3;
@@ -113,6 +115,7 @@ public final class OperatorNaturalClient {
     }
 
     private static void plan() {
+        if (ENTITY) { entityPlan(); return; }
         if (PERSISTENCE) { persistencePlan(); return; }
         request("snapshot:natural_initial", () -> {
             baseline = latest.getAsJsonObject("active").deepCopy();
@@ -147,6 +150,74 @@ public final class OperatorNaturalClient {
             authoritative(accepted); require(latest.getAsJsonObject("natural").get("phase").getAsString().equals("passed"), "Server natural verdict not passed");
         });
         request("finish", () -> authoritative(accepted));
+    }
+
+    private static void entityPlan() {
+        request("snapshot:entity_initial", () -> {
+            baseline = latest.getAsJsonObject("active").deepCopy(); authoritative(baseline);
+            require(!baseline.get("enabled").getAsBoolean() && baseline.get("revision").getAsLong() == 0, "Not a fresh default");
+        });
+        editor("native_k_entity_exclusion", OperatorNaturalClient::pressK, () -> require(editorReply.getAsJsonObject("config").equals(baseline), "Initial editor differs"));
+        action("native_fixed_global_setup", () -> { toggle(true); replace(field("Spawn chance"), "1.0"); });
+        action("native_mobs_tab_excluded", () -> click(button("Mobs")));
+        action("native_exclude_zombie", () -> entityToggle(false));
+        editor("native_apply_entity_exclusion", () -> click(button("Apply")), () -> entitySaved(false, 1));
+        request("snapshot:entity_excluded_saved", () -> authoritative(accepted));
+        capture("entity-01-excluded-editor.png");
+        action("native_close_exclusion_editor", () -> click(button("Close")));
+        request("entity:start_excluded", () -> authoritative(accepted));
+        awaitEntity("excluded_ready");
+        editor("native_k_matched_entity_control", OperatorNaturalClient::pressK, () -> require(editorReply.getAsJsonObject("config").equals(accepted), "Matched-control editor snapshot differs"));
+        action("native_mobs_tab_allowed", () -> click(button("Mobs")));
+        action("native_allow_zombie_only", () -> entityToggle(true));
+        editor("native_apply_matched_entity_control", () -> click(button("Apply")), () -> entitySaved(true, 2));
+        request("snapshot:entity_allowed_saved", () -> authoritative(accepted));
+        action("native_close_matched_editor", () -> click(button("Close")));
+        request("entity:start_allowed", () -> authoritative(accepted));
+        awaitEntity("allowed_ready");
+        step("wait_for_matched_natural_hud", 15000, () -> {}, () -> hud.has("entityId")
+                && hud.get("entityId").getAsInt() == latest.getAsJsonObject("entity").getAsJsonObject("allowed").get("entityId").getAsInt()
+                && !hud.getAsJsonArray("traits").isEmpty(), () -> {});
+        capture("entity-02-matched-natural.png");
+        request("entity:finish", () -> { authoritative(accepted); require(latest.getAsJsonObject("entity").get("phase").getAsString().equals("passed"), "Entity verdict incomplete"); });
+        request("finish", () -> authoritative(accepted));
+    }
+    private static void entitySaved(boolean enabled, long revision) {
+        require(!editorReply.has("error") && editorReply.has("message") && editorReply.get("message").getAsString().startsWith("Saved."), "Native Apply did not acknowledge entity save");
+        JsonObject next = editorReply.getAsJsonObject("config").deepCopy();
+        require(next.get("enabled").getAsBoolean() && next.get("spawnChance").getAsDouble() == 1 && next.get("revision").getAsLong() == revision
+                && next.getAsJsonObject("entities").getAsJsonObject(EntityExclusionEvidence.TYPE).get("enabled").getAsBoolean() == enabled
+                && EntityExclusionEvidence.unrelatedEqual(baseline, next), "Unexpected entity/global/unrelated rule change");
+        if (revision == 2) {
+            JsonObject a = accepted.deepCopy(), b = next.deepCopy(); a.remove("revision"); b.remove("revision");
+            a.getAsJsonObject("entities").getAsJsonObject(EntityExclusionEvidence.TYPE).remove("enabled");
+            b.getAsJsonObject("entities").getAsJsonObject(EntityExclusionEvidence.TYPE).remove("enabled");
+            require(a.equals(b), "Matched control altered something other than the existing entity flag");
+        }
+        accepted = next;
+        require(entityButton().getMessage().getString().equals(enabled ? "On" : "Off"), "Acknowledged native entity toggle differs");
+    }
+    private static void awaitEntity(String expected) {
+        step("await_entity_" + expected, 190000, () -> nextPoll = 0, () -> {
+            if (latest != null && expected.equals(latest.getAsJsonObject("entity").get("phase").getAsString())) { authoritative(accepted); return true; }
+            if (System.nanoTime() >= nextPoll) { nextPoll = System.nanoTime() + 2_000_000_000L; EditorFlowEvidence.request("snapshot:entity_poll"); }
+            return false;
+        }, () -> {});
+    }
+    private static String selectedEntity() {
+        try { var f = StellarAdminScreen.class.getDeclaredField("selectedEntity"); f.setAccessible(true); return (String) f.get(screen()); }
+        catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+    private static Button entityButton() {
+        require(EntityExclusionEvidence.TYPE.equals(selectedEntity()) && widgets().stream().anyMatch(w -> "Search Mobs".equals(w.getMessage().getString())), "Native Mobs tab did not select the packaged zombie");
+        List<Button> toggles = widgets().stream().filter(w -> w instanceof Button && List.of("On", "Off").contains(w.getMessage().getString())).map(Button.class::cast).toList();
+        require(toggles.size() == 1, "Entity enabled toggle is ambiguous"); return toggles.getFirst();
+    }
+    private static void entityToggle(boolean enabled) {
+        require(Double.parseDouble(field("Spawn chance").getValue()) == -1, "Per-entity inherited chance changed");
+        if (!entityButton().getMessage().getString().equals(enabled ? "On" : "Off")) click(entityButton());
+        require(entityButton().getMessage().getString().equals(enabled ? "On" : "Off"), "Native entity toggle did not change");
+        JsonObject input = text("entity", selectedEntity()); input.addProperty("setting", "Entity enabled"); input.addProperty("value", enabled); log("native_entity_choice", input);
     }
 
     private static void persistencePlan() {
@@ -263,7 +334,8 @@ public final class OperatorNaturalClient {
     private static void render(RenderFrameEvent.Post ignored) {
         if (finished || !framePending || System.nanoTime() < nextPoll) return;
         Minecraft mc = Minecraft.getInstance();
-        if (PERSISTENCE ? !(mc.screen instanceof StellarAdminScreen) : mc.screen != null) return;
+        boolean editorFrame = PERSISTENCE || ENTITY && captureName.endsWith("-editor.png");
+        if (editorFrame ? !(mc.screen instanceof StellarAdminScreen) : mc.screen != null) return;
         framePending = false;
         try {
             Files.createDirectories(dir); String name = captureName;
@@ -275,6 +347,11 @@ public final class OperatorNaturalClient {
                 entry.addProperty("visibleSpawnChance", field("Spawn chance").getValue());
                 entry.addProperty("guiScaleActual", mc.getWindow().getGuiScale());
                 entry.add("nativeEditorReply", editorReply.deepCopy());
+            } else if (ENTITY && editorFrame) {
+                entry.addProperty("selectedEntity", selectedEntity());
+                entry.addProperty("visibleEntityEnabled", entityButton().getMessage().getString());
+                entry.addProperty("visibleEntitySpawnChance", field("Spawn chance").getValue());
+                entry.addProperty("guiScaleActual", mc.getWindow().getGuiScale()); entry.add("nativeEditorReply", editorReply.deepCopy());
             } else entry.addProperty("staging", "These exact naturally spawned entities were moved to the generated display area only after authoritative birth and assignment observations.");
             entry.add("serverObservation", latest.deepCopy()); entry.add("productionHud", hud.deepCopy());
             Screenshot.grab(dir.toFile(), name, mc.getMainRenderTarget(), message -> mc.execute(() -> {
@@ -287,7 +364,7 @@ public final class OperatorNaturalClient {
         } catch (Exception e) { fail(e); }
     }
     private static void finish() throws Exception {
-        require(captures.size() == (PERSISTENCE ? 1 : 2) && "passed".equals(latest.getAsJsonObject(PERSISTENCE ? "persistence" : "natural").get("phase").getAsString()), "Incomplete focused evidence");
+        require(captures.size() == (PERSISTENCE ? 1 : 2) && "passed".equals(latest.getAsJsonObject(OBSERVER).get("phase").getAsString()), "Incomplete focused evidence");
         JsonObject report = text("status", "passed"); report.add("productionArtifact", identity); report.add("captures", captures);
         report.add("operatorReplies", replies); report.add("nativeInputs", inputs); report.add("finalObservation", latest);
         report.addProperty("scope", "Native operator setup feeds actual natural spawns on exact test.7; two original world frames. No repeat UI matrix, Reload regression, restart or full replacement claim.");
@@ -295,6 +372,7 @@ public final class OperatorNaturalClient {
             report.addProperty("boot", OperatorPersistenceEvidence.boot());
             report.addProperty("scope", "One native Spawn chance Apply, normal server restart, then reopened native K editor. Two original frames across distinct server/client JVMs; no natural-spawn or UI matrix rerun.");
         }
+        if (ENTITY) report.addProperty("scope", "One native zombie Entity enabled exclusion and matched fresh natural control. Global policy held constant; original native editor and matched-world frames. No global-policy, cap-boundary, restart, Reload or UI matrix rerun.");
         Files.createDirectories(dir); Files.writeString(dir.resolve("editor-complete.json"), StellarConfig.GSON.toJson(report));
         finished = true; Minecraft.getInstance().stop();
     }
