@@ -28,12 +28,16 @@ if [ "${STELLAR_EDITOR_BANNER_ONLY:-false}" = 'true' ]; then
   test "${STELLAR_EDITOR_VISIBILITY:-false}" = 'true'
   gradle_args+=(-PeditorBanner)
 fi
-if [ "${STELLAR_OPERATOR_NATURAL:-false}" = 'true' ] || [ "${STELLAR_ENTITY_EXCLUSION:-false}" = 'true' ]; then
+if [ "${STELLAR_OPERATOR_NATURAL:-false}" = 'true' ] || [ "${STELLAR_ENTITY_EXCLUSION:-false}" = 'true' ] || [ "${STELLAR_TRAIT_COUNT:-false}" = 'true' ]; then
   test "${STELLAR_EDITOR_PROFILE:-}" = 'standalone'
   test "${STELLAR_TEST_JAR_SHA256:-}" = '79cf5657cc147433eba8eca2b9badf571cefcacb5b924229b307cf3614ae2e4b'
   test "$(stat -c%s "$jar_path")" = '142368'
   test ! -e runs/editor-server/editor-fixture
-  if [ "${STELLAR_ENTITY_EXCLUSION:-false}" = 'true' ]; then
+  if [ "${STELLAR_TRAIT_COUNT:-false}" = 'true' ]; then
+    test "${STELLAR_OPERATOR_NATURAL:-false}" = 'false'
+    test "${STELLAR_ENTITY_EXCLUSION:-false}" = 'false'
+    gradle_args+=(-PtraitCount)
+  elif [ "${STELLAR_ENTITY_EXCLUSION:-false}" = 'true' ]; then
     test "${STELLAR_OPERATOR_NATURAL:-false}" = 'false'
     gradle_args+=(-PentityExclusion)
   else
@@ -62,7 +66,7 @@ enable-command-block=false
 op-permission-level=2
 motd=Disposable Stellar editor regression fixture
 EOF
-if [ "${STELLAR_OPERATOR_NATURAL:-false}" = 'true' ] || [ "${STELLAR_ENTITY_EXCLUSION:-false}" = 'true' ]; then
+if [ "${STELLAR_OPERATOR_NATURAL:-false}" = 'true' ] || [ "${STELLAR_ENTITY_EXCLUSION:-false}" = 'true' ] || [ "${STELLAR_TRAIT_COUNT:-false}" = 'true' ]; then
   # The previously proven natural-spawn arena in a generated air-flat world.
   # No command-generated subject, private world, or prewritten Stellar preset.
   sed -i 's/view-distance=4/view-distance=6/; s/simulation-distance=4/simulation-distance=6/' runs/editor-server/server.properties

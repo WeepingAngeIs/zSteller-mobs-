@@ -132,6 +132,9 @@ public final class EditorFlowEvidence {
                 } else if (packet.action.startsWith("persistence:") && OperatorPersistenceEvidence.enabled()) {
                     OperatorPersistenceEvidence.action(packet.action);
                     phase = packet.action.substring("persistence:".length());
+                } else if (packet.action.startsWith("count:") && TraitCountEvidence.enabled()) {
+                    TraitCountEvidence.action(packet.action);
+                    phase = packet.action.substring("count:".length());
                 } else if (packet.action.startsWith("entity:") && EntityExclusionEvidence.enabled()) {
                     EntityExclusionEvidence.action(packet.action);
                     phase = packet.action.substring("entity:".length());
@@ -261,6 +264,7 @@ public final class EditorFlowEvidence {
         if (OperatorNaturalEvidence.enabled()) OperatorNaturalEvidence.initialize(player);
         if (OperatorPersistenceEvidence.enabled()) OperatorPersistenceEvidence.initialize(player);
         if (EntityExclusionEvidence.enabled()) EntityExclusionEvidence.initialize(player);
+        if (TraitCountEvidence.enabled()) TraitCountEvidence.initialize(player);
         observedConfig = activeJson().toString();
         JsonObject initial = observe(player, "login");
         snapshots.add(initial.deepCopy()); lastObservation = initial;
@@ -284,8 +288,8 @@ public final class EditorFlowEvidence {
         info.add("versions", versions);
         requireVersion(versions, "minecraft", "1.21.1");
         requireVersion(versions, "neoforge", "21.1.249");
-        if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility") || OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled() || EntityExclusionEvidence.enabled()) {
-            requireVersion(versions, "stellarmobs", Boolean.getBoolean("stellarmobs.evidence.editorBanner") || OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled() || EntityExclusionEvidence.enabled() ? "0.1.0-test.7" : "0.1.0-test.6");
+        if (Boolean.getBoolean("stellarmobs.evidence.editorVisibility") || OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled() || EntityExclusionEvidence.enabled() || TraitCountEvidence.enabled()) {
+            requireVersion(versions, "stellarmobs", Boolean.getBoolean("stellarmobs.evidence.editorBanner") || OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled() || EntityExclusionEvidence.enabled() || TraitCountEvidence.enabled() ? "0.1.0-test.7" : "0.1.0-test.6");
             if (!versions.keySet().equals(Set.of("minecraft", "neoforge", "stellarmobs", "stellarmobsevidence")))
                 throw new IllegalStateException("Unexpected dependency in the approved standalone editor fixture: " + versions.keySet());
         }
@@ -315,6 +319,7 @@ public final class EditorFlowEvidence {
         if (OperatorNaturalEvidence.enabled()) info.addProperty("scope", "Native operator K/editor Apply supplies the rules; actual NaturalSpawner events supply every test subject. Generated arena and post-observation display staging only; no summons or fixture configuration writes.");
         if (OperatorPersistenceEvidence.enabled()) info.addProperty("scope", "One native operator Spawn chance save, normal dedicated-server stop/restart in the same generated world, then read-only native K editor. No natural-spawn or UI matrix rerun; no fixture config writes.");
         if (EntityExclusionEvidence.enabled()) info.addProperty("scope", "Native Mobs Entity enabled exclusion plus matched fresh zombie through actual NaturalSpawner; global settings fixed between subjects. Generated arena and post-observation display only; no spawn substitution or fixture config writes.");
+        if (TraitCountEvidence.enabled()) info.addProperty("scope", "Native Maximum traits 2 versus 3 on actual eligible natural zombies, minimum 2 and nested-tier chances 0 held fixed. One matched control in the existing hosted arena; no production config writes, spawn substitution or matrix rerun.");
         try {
             info.addProperty("configStoreCodeSource", Objects.toString(ConfigStore.class.getProtectionDomain().getCodeSource().getLocation()));
         } catch (RuntimeException unavailable) { info.addProperty("configStoreCodeSourceError", unavailable.toString()); }
@@ -357,7 +362,9 @@ public final class EditorFlowEvidence {
         Set<String> editable = OperatorNaturalEvidence.enabled()
                 ? Set.of("enabled", "spawnChance", "revision", "maxActivePerLevel", "maxHealth")
                 : OperatorPersistenceEvidence.enabled() ? Set.of("spawnChance", "revision") : Set.of("enabled", "spawnChance", "revision");
-        if (EntityExclusionEvidence.enabled()) {
+        if (TraitCountEvidence.enabled()) {
+            if (!TraitCountEvidence.unrelatedEqual(baseline, active)) changed.add("outside_native_trait_count_scope");
+        } else if (EntityExclusionEvidence.enabled()) {
             if (!EntityExclusionEvidence.unrelatedEqual(baseline, active)) changed.add("outside_native_zombie_exclusion_scope");
         } else for (String key : keys) if (!editable.contains(key)
                 && !Objects.equals(baseline.get(key), active.get(key))) changed.add(key);
@@ -383,6 +390,7 @@ public final class EditorFlowEvidence {
         if (OperatorNaturalEvidence.enabled()) result.add("natural", OperatorNaturalEvidence.summary());
         if (OperatorPersistenceEvidence.enabled()) result.add("persistence", OperatorPersistenceEvidence.summary());
         if (EntityExclusionEvidence.enabled()) result.add("entity", EntityExclusionEvidence.summary());
+        if (TraitCountEvidence.enabled()) result.add("count", TraitCountEvidence.summary());
         // Read only: expose the production throttle deadline without clearing or advancing it.
         try {
             Field field = StellarNetwork.class.getDeclaredField("requests"); field.setAccessible(true);
@@ -459,7 +467,7 @@ public final class EditorFlowEvidence {
     }
 
     private static boolean observedMob(Mob mob) {
-        if (OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled() || EntityExclusionEvidence.enabled()) return false;
+        if (OperatorNaturalEvidence.enabled() || OperatorPersistenceEvidence.enabled() || EntityExclusionEvidence.enabled() || TraitCountEvidence.enabled()) return false;
         if (!initialized || mob.level() != fixtureLevel || mob == existingControl || mob.getType() != EntityType.ZOMBIE) return false;
         return summoned.containsKey(mob.getUUID()) || mob.distanceToSqr(0.5, 65, 6.5) < 0.25;
     }
@@ -508,7 +516,7 @@ public final class EditorFlowEvidence {
         JsonObject report = new JsonObject();
         report.addProperty("status", errors.isEmpty() ? (finished ? "observed" : "running") : "failed");
         report.addProperty("observationsOnly", true);
-        report.addProperty("scenario", EntityExclusionEvidence.enabled() ? "native_entity_exclusion" : OperatorNaturalEvidence.enabled() ? "operator_to_natural_spawn" : OperatorPersistenceEvidence.enabled() ? "operator_setting_persistence" : "editor_apply_reload"); report.addProperty("bootNonce", BOOT);
+        report.addProperty("scenario", TraitCountEvidence.enabled() ? "native_trait_count_maximum" : EntityExclusionEvidence.enabled() ? "native_entity_exclusion" : OperatorNaturalEvidence.enabled() ? "operator_to_natural_spawn" : OperatorPersistenceEvidence.enabled() ? "operator_setting_persistence" : "editor_apply_reload"); report.addProperty("bootNonce", BOOT);
         if (metadata != null) report.add("metadata", metadata.deepCopy());
         if (baseline != null) report.add("baseline", baseline.deepCopy());
         report.add("snapshots", snapshots.deepCopy()); report.add("spawnEvents", spawnEvents.deepCopy());

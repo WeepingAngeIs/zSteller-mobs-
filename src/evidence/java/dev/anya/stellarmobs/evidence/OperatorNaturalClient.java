@@ -36,7 +36,8 @@ import org.lwjgl.glfw.GLFW;
 public final class OperatorNaturalClient {
     private static final boolean PERSISTENCE = OperatorPersistenceEvidence.enabled();
     private static final boolean ENTITY = EntityExclusionEvidence.enabled();
-    private static final String OBSERVER = ENTITY ? "entity" : PERSISTENCE ? "persistence" : "natural";
+    private static final boolean COUNT = TraitCountEvidence.enabled();
+    private static final String OBSERVER = COUNT ? "count" : ENTITY ? "entity" : PERSISTENCE ? "persistence" : "natural";
     private static final Deque<Step> steps = new ArrayDeque<>();
     private static final JsonArray inputs = new JsonArray(), captures = new JsonArray(), replies = new JsonArray();
     private static JsonObject baseline, accepted, latest, editorReply, hud = new JsonObject(), identity;
@@ -72,7 +73,7 @@ public final class OperatorNaturalClient {
             require(System.nanoTime() - started < 420_000_000_000L, "Bounded natural client timeout at " + phase);
             if (mc.player == null || mc.level == null) return;
             if (mc.screen == null) { mc.player.setYRot(0); mc.player.setXRot(0); mc.player.yRotO = 0; mc.player.xRotO = 0; }
-            else if (PERSISTENCE || ENTITY) {
+            else if (PERSISTENCE || ENTITY || COUNT) {
                 // Same native cursor callback used by the passed compact fixture;
                 // avoid incidental help covering the one value being captured.
                 double x = mc.getWindow().getScreenWidth() - 3 - (ticks & 1), y = mc.getWindow().getScreenHeight() - 3;
@@ -115,6 +116,7 @@ public final class OperatorNaturalClient {
     }
 
     private static void plan() {
+        if (COUNT) { countPlan(); return; }
         if (ENTITY) { entityPlan(); return; }
         if (PERSISTENCE) { persistencePlan(); return; }
         request("snapshot:natural_initial", () -> {
@@ -150,6 +152,64 @@ public final class OperatorNaturalClient {
             authoritative(accepted); require(latest.getAsJsonObject("natural").get("phase").getAsString().equals("passed"), "Server natural verdict not passed");
         });
         request("finish", () -> authoritative(accepted));
+    }
+
+    private static void countPlan() {
+        request("snapshot:count_initial", () -> {
+            baseline = latest.getAsJsonObject("active").deepCopy(); authoritative(baseline);
+            require(!baseline.get("enabled").getAsBoolean() && baseline.get("revision").getAsLong() == 0, "Not a fresh default");
+        });
+        editor("native_k_trait_maximum", OperatorNaturalClient::pressK, () -> require(editorReply.getAsJsonObject("config").equals(baseline), "Initial editor differs"));
+        action("native_maximum_two_and_fixed_setup", () -> {
+            require(Integer.parseInt(field("Minimum traits").getValue()) == 2, "Packaged minimum differs");
+            toggle(true); replace(field("Spawn chance"), "1.0");
+            replace(field("Ultra chance"), "0.0"); replace(field("Infernal chance"), "0.0");
+            replace(field("Maximum traits"), "2");
+        });
+        editor("native_apply_maximum_two", () -> click(button("Apply")), () -> countSaved(2, 1));
+        request("snapshot:count_bounded_saved", () -> authoritative(accepted));
+        capture("count-01-maximum-editor.png");
+        action("native_close_maximum_two", () -> click(button("Close")));
+        request("count:start_bounded", () -> authoritative(accepted));
+        awaitCount("bounded_ready");
+        countHud("bounded", 2); capture("count-02-natural-two.png");
+        editor("native_k_matched_maximum", OperatorNaturalClient::pressK, () -> require(editorReply.getAsJsonObject("config").equals(accepted), "Control editor differs"));
+        action("native_change_maximum_only", () -> replace(field("Maximum traits"), "3"));
+        editor("native_apply_maximum_three", () -> click(button("Apply")), () -> countSaved(3, 2));
+        request("snapshot:count_control_saved", () -> authoritative(accepted));
+        action("native_close_maximum_three", () -> click(button("Close")));
+        request("count:start_control", () -> authoritative(accepted));
+        awaitCount("control_ready");
+        countHud("control", 3); capture("count-03-natural-three.png");
+        request("count:finish", () -> { authoritative(accepted); require(latest.getAsJsonObject("count").get("phase").getAsString().equals("passed"), "Trait-count verdict incomplete"); });
+        request("finish", () -> authoritative(accepted));
+    }
+    private static void countSaved(int maximum, long revision) {
+        require(!editorReply.has("error") && editorReply.has("message") && editorReply.get("message").getAsString().startsWith("Saved."), "Native Apply did not acknowledge maximum save");
+        JsonObject next = editorReply.getAsJsonObject("config").deepCopy();
+        require(next.get("enabled").getAsBoolean() && next.get("spawnChance").getAsDouble() == 1 && next.get("revision").getAsLong() == revision
+                && next.get("minTraits").getAsInt() == 2 && next.get("maxTraits").getAsInt() == maximum
+                && next.get("ultraChance").getAsDouble() == 0 && next.get("infernalChance").getAsDouble() == 0
+                && TraitCountEvidence.unrelatedEqual(baseline, next), "Unexpected trait-count setup or unrelated change");
+        if (revision == 2) {
+            JsonObject a = accepted.deepCopy(), b = next.deepCopy();
+            for (String key : List.of("maxTraits", "revision")) { a.remove(key); b.remove(key); }
+            require(a.equals(b), "Matched control changed more than maximum traits and revision");
+        }
+        accepted = next;
+        require(Integer.parseInt(field("Maximum traits").getValue()) == maximum, "Acknowledged native maximum differs");
+    }
+    private static void awaitCount(String expected) {
+        step("await_count_" + expected, 190000, () -> nextPoll = 0, () -> {
+            if (latest != null && expected.equals(latest.getAsJsonObject("count").get("phase").getAsString())) { authoritative(accepted); return true; }
+            if (System.nanoTime() >= nextPoll) { nextPoll = System.nanoTime() + 2_000_000_000L; EditorFlowEvidence.request("snapshot:count_poll"); }
+            return false;
+        }, () -> {});
+    }
+    private static void countHud(String subject, int traits) {
+        step("wait_for_count_hud_" + subject, 15000, () -> {}, () -> hud.has("entityId")
+                && hud.get("entityId").getAsInt() == latest.getAsJsonObject("count").getAsJsonObject(subject).get("entityId").getAsInt()
+                && hud.getAsJsonArray("traits").size() == traits, () -> {});
     }
 
     private static void entityPlan() {
@@ -334,7 +394,7 @@ public final class OperatorNaturalClient {
     private static void render(RenderFrameEvent.Post ignored) {
         if (finished || !framePending || System.nanoTime() < nextPoll) return;
         Minecraft mc = Minecraft.getInstance();
-        boolean editorFrame = PERSISTENCE || ENTITY && captureName.endsWith("-editor.png");
+        boolean editorFrame = PERSISTENCE || (ENTITY || COUNT) && captureName.endsWith("-editor.png");
         if (editorFrame ? !(mc.screen instanceof StellarAdminScreen) : mc.screen != null) return;
         framePending = false;
         try {
@@ -347,6 +407,12 @@ public final class OperatorNaturalClient {
                 entry.addProperty("visibleSpawnChance", field("Spawn chance").getValue());
                 entry.addProperty("guiScaleActual", mc.getWindow().getGuiScale());
                 entry.add("nativeEditorReply", editorReply.deepCopy());
+            } else if (COUNT && editorFrame) {
+                entry.addProperty("visibleMaximumTraits", field("Maximum traits").getValue());
+                entry.addProperty("visibleMinimumTraits", field("Minimum traits").getValue());
+                entry.addProperty("visibleUltraChance", field("Ultra chance").getValue());
+                entry.addProperty("visibleInfernalChance", field("Infernal chance").getValue());
+                entry.addProperty("guiScaleActual", mc.getWindow().getGuiScale()); entry.add("nativeEditorReply", editorReply.deepCopy());
             } else if (ENTITY && editorFrame) {
                 entry.addProperty("selectedEntity", selectedEntity());
                 entry.addProperty("visibleEntityEnabled", entityButton().getMessage().getString());
@@ -364,7 +430,7 @@ public final class OperatorNaturalClient {
         } catch (Exception e) { fail(e); }
     }
     private static void finish() throws Exception {
-        require(captures.size() == (PERSISTENCE ? 1 : 2) && "passed".equals(latest.getAsJsonObject(OBSERVER).get("phase").getAsString()), "Incomplete focused evidence");
+        require(captures.size() == (PERSISTENCE ? 1 : COUNT ? 3 : 2) && "passed".equals(latest.getAsJsonObject(OBSERVER).get("phase").getAsString()), "Incomplete focused evidence");
         JsonObject report = text("status", "passed"); report.add("productionArtifact", identity); report.add("captures", captures);
         report.add("operatorReplies", replies); report.add("nativeInputs", inputs); report.add("finalObservation", latest);
         report.addProperty("scope", "Native operator setup feeds actual natural spawns on exact test.7; two original world frames. No repeat UI matrix, Reload regression, restart or full replacement claim.");
@@ -373,6 +439,7 @@ public final class OperatorNaturalClient {
             report.addProperty("scope", "One native Spawn chance Apply, normal server restart, then reopened native K editor. Two original frames across distinct server/client JVMs; no natural-spawn or UI matrix rerun.");
         }
         if (ENTITY) report.addProperty("scope", "One native zombie Entity enabled exclusion and matched fresh natural control. Global policy held constant; original native editor and matched-world frames. No global-policy, cap-boundary, restart, Reload or UI matrix rerun.");
+        if (COUNT) report.addProperty("scope", "Native base Maximum traits 2 versus 3 on matched natural zombies; minimum 2 and nested-tier chances 0 held fixed. Three original frames, no global-policy/restart/UI matrix or total-count-with-tier-bonuses claim.");
         Files.createDirectories(dir); Files.writeString(dir.resolve("editor-complete.json"), StellarConfig.GSON.toJson(report));
         finished = true; Minecraft.getInstance().stop();
     }
